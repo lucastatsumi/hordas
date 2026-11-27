@@ -1,43 +1,127 @@
-// Dono: Amigo B (gameplay: XP, níveis, upgrades)
+// Dono: Amigo B (gameplay: XP, níveis, drops)
+import { MAX_SPELL_LEVEL, RARITY_INFO, SPELL_INFO, formatBonuses, type Rarity, type SpellId } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
-import type { Player, World } from "./types";
+import { applyItem, rollItem } from "./items";
+import { spawnEnemy } from "./enemies";
+import { addUltCharge } from "./players";
+import type { Enemy, Player, World } from "./types";
 
-const MAGNET_RANGE = 120;
-const PICKUP_RANGE = 24;
-const GEM_PULL_SPEED = 420;
+const ULT_PER_KILL = 1.3;
+
+const PICKUP_RANGE = 26;
+const PULL_SPEED = 420;
+const ITEM_DROP_CHANCE = 0.035;
+const POTION_DROP_CHANCE = 0.03;
+const POTION_HEAL = 30;
+const MAX_DROPS = 80;
 
 export function dropGem(world: World, x: number, y: number, value: number) {
   world.gems.push({ id: world.nextId(), x, y, value });
 }
 
-export function updateGems(world: World, dt: number) {
+const spread = (v: number, amount: number) => v + (Math.random() - 0.5) * amount;
+
+function dropItem(world: World, x: number, y: number, minRarity: Rarity = "comum") {
+  world.drops.push({ id: world.nextId(), kind: "item", x, y, item: rollItem(minRarity) });
+}
+
+export function onEnemyKilled(world: World, e: Enemy) {
+  // todos os jogadores carregam a super magia (é coop!)
+  for (const p of world.players.values()) if (p.alive) addUltCharge(p, e.boss ? 60 : e.elite ? 6 : ULT_PER_KILL);
+
+  if (e.boss) {
+    for (let i = 0; i < 12; i++) dropGem(world, spread(e.x, 160), spread(e.y, 160), 6);
+    dropItem(world, spread(e.x, 80), spread(e.y, 80), "lendario");
+    dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico");
+    dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico");
+    world.drops.push({ id: world.nextId(), kind: "pocao", x: spread(e.x, 80), y: spread(e.y, 80) });
+    world.notices.push({ playerId: "*", text: `🏆 ${e.boss} foi derrotado!`, rarity: "lendario" });
+    return;
+  }
+
+  dropGem(world, e.x, e.y, e.xpValue);
+  if (e.type === "slime_grande") {
+    spawnEnemy(world, "slime", e.x - 15, e.y);
+    spawnEnemy(world, "slime", e.x + 15, e.y);
+  }
+  if (world.drops.length >= MAX_DROPS) return;
+
+  const ox = spread(e.x, 20);
+  const oy = spread(e.y, 20);
+  if (e.elite) {
+    dropItem(world, ox, oy, "raro");
+    return;
+  }
+  const roll = Math.random();
+  if (roll < POTION_DROP_CHANCE) {
+    world.drops.push({ id: world.nextId(), kind: "pocao", x: ox, y: oy });
+  } else if (roll < POTION_DROP_CHANCE + ITEM_DROP_CHANCE) {
+    dropItem(world, ox, oy);
+  }
+}
+
+// Coleta gemas e drops: puxa quando está no alcance de Coleta, pega quando encosta
+export function updatePickups(world: World, dt: number) {
   const alive = alivePlayers(world);
-  world.gems = world.gems.filter((g) => {
-    for (const p of alive) {
-      const dist = Math.hypot(p.x - g.x, p.y - g.y);
-      if (dist < PICKUP_RANGE) {
-        grantXp(p, g.value);
-        return false;
+
+  const pull = <T extends { x: number; y: number }>(list: T[], onPick: (p: Player, it: T) => void) =>
+    list.filter((it) => {
+      for (const p of alive) {
+        const dist = Math.hypot(p.x - it.x, p.y - it.y);
+        if (dist < PICKUP_RANGE) {
+          onPick(p, it);
+          return false;
+        }
+        if (dist < p.stats.pickup) {
+          it.x += ((p.x - it.x) / dist) * PULL_SPEED * dt;
+          it.y += ((p.y - it.y) / dist) * PULL_SPEED * dt;
+          break;
+        }
       }
-      if (dist < MAGNET_RANGE) {
-        g.x += ((p.x - g.x) / dist) * GEM_PULL_SPEED * dt;
-        g.y += ((p.y - g.y) / dist) * GEM_PULL_SPEED * dt;
-        break;
-      }
+      return true;
+    });
+
+  world.gems = pull(world.gems, (p, g) => grantXp(world, p, g.value));
+  world.drops = pull(world.drops, (p, d) => {
+    if (d.kind === "pocao") {
+      p.hp = Math.min(p.stats.maxHp, p.hp + POTION_HEAL);
+      world.notices.push({ playerId: p.id, text: `🧪 Poção de vida +${POTION_HEAL}` });
+    } else if (d.item) {
+      applyItem(p, d.item);
+      const label = RARITY_INFO[d.item.rarity].label;
+      world.notices.push({
+        playerId: p.id,
+        rarity: d.item.rarity,
+        text: `${label}: ${d.item.name} (${formatBonuses(d.item.bonuses)})`,
+      });
     }
-    return true;
   });
 }
 
-export function grantXp(p: Player, amount: number) {
+export function grantXp(world: World, p: Player, amount: number) {
   p.xp += amount;
   while (p.xp >= p.xpToNext) {
     p.xp -= p.xpToNext;
     p.level += 1;
-    p.xpToNext = Math.floor(p.xpToNext * 1.4);
-    // TODO (TASKS.md): trocar por escolha de 3 upgrades. Por enquanto, melhora automática:
-    p.damage += 2;
-    p.fireRate = Math.max(0.15, p.fireRate * 0.93);
-    p.hp = Math.min(p.maxHp, p.hp + 10);
+    p.xpToNext = Math.floor(p.xpToNext * 1.3) + 1;
+    p.hp = Math.min(p.stats.maxHp, p.hp + 10);
+    learnRandomSpell(world, p);
   }
+}
+
+// TODO (TASKS.md): trocar por escolha entre 3 opções
+function learnRandomSpell(world: World, p: Player) {
+  const options = (Object.keys(SPELL_INFO) as SpellId[]).filter((id) => (p.spells[id] ?? 0) < MAX_SPELL_LEVEL);
+  if (options.length === 0) {
+    p.stats.power += 5;
+    return;
+  }
+  const id = options[Math.floor(Math.random() * options.length)];
+  const lv = (p.spells[id] ?? 0) + 1;
+  p.spells[id] = lv;
+  const info = SPELL_INFO[id];
+  world.notices.push({
+    playerId: p.id,
+    text: lv === 1 ? `${info.icon} Nova magia: ${info.name}!` : `${info.icon} ${info.name} nível ${lv}`,
+  });
 }

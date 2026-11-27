@@ -1,6 +1,28 @@
-// Dono: Amigo A (jogador e movimento)
-import { PLAYER_RADIUS, WORLD } from "../../../shared/src/protocol";
+// Dono: A — Herculano (jogador, movimento, pulo e dash)
+import { PLAYER_RADIUS, ULT_MAX, WORLD, type Stats } from "../../../shared/src/protocol";
 import type { Player, World } from "./types";
+
+export const BASE_STATS: Stats = {
+  maxHp: 100,
+  power: 100,
+  haste: 0,
+  moveSpeed: 200,
+  armor: 0,
+  crit: 5,
+  regen: 0,
+  pickup: 120,
+};
+
+const JUMP_TIME = 0.6;
+const JUMP_HEIGHT = 60; // px
+const JUMP_COOLDOWN = 0.35;
+const AIRBORNE_HEIGHT = 15; // acima disso, inimigos não encostam
+
+const DASH_TIME = 0.18;
+const DASH_SPEED = 1250; // px/s -> ~225 px de distância
+const DASH_COOLDOWN = 2.2; // reduzido pela Recarga
+
+const ULT_PASSIVE_PER_SECOND = 0.8;
 
 export function createPlayer(id: string, name: string): Player {
   return {
@@ -8,33 +30,113 @@ export function createPlayer(id: string, name: string): Player {
     name,
     x: WORLD.width / 2 + (Math.random() - 0.5) * 120,
     y: WORLD.height / 2 + (Math.random() - 0.5) * 120,
-    hp: 100,
-    maxHp: 100,
-    speed: 200,
+    z: 0,
+    dirX: 0,
+    dirY: 1,
+    jumpT: 0,
+    jumpCd: 0,
+    jumpHeld: false,
+    dashT: 0,
+    dashCd: 0,
+    dashCdMax: DASH_COOLDOWN,
+    dashHeld: false,
+    invulnT: 0,
+    ult: 0,
+    ultT: 0,
+    ultTick: 0,
+    ultHeld: false,
+    hp: BASE_STATS.maxHp,
     level: 1,
     xp: 0,
-    xpToNext: 5,
+    xpToNext: 3,
     alive: true,
-    input: { up: false, down: false, left: false, right: false },
-    damage: 5,
-    fireRate: 0.6,
-    weaponCooldown: 0,
+    input: { up: false, down: false, left: false, right: false, jump: false, dash: false, ult: false },
+    stats: { ...BASE_STATS },
+    spells: { arcano: 1 },
+    cooldowns: {},
+    items: [],
+    orbAngle: 0,
   };
 }
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
+export function isAirborne(p: Player) {
+  return p.z > AIRBORNE_HEIGHT;
+}
+
+// pulando, dando dash ou invulnerável = não toma dano
+export function canBeHit(p: Player) {
+  return p.alive && !isAirborne(p) && p.dashT <= 0 && p.invulnT <= 0;
+}
+
+// dano já reduzido pela armadura
+export function damagePlayer(p: Player, amount: number) {
+  if (!canBeHit(p)) return;
+  const reduction = p.stats.armor / (p.stats.armor + 50);
+  p.hp -= amount * (1 - reduction);
+  if (p.hp <= 0) {
+    p.hp = 0;
+    p.alive = false;
+  }
+}
+
+export function addUltCharge(p: Player, amount: number) {
+  if (p.ultT > 0) return; // não carrega enquanto está ativa
+  p.ult = Math.min(ULT_MAX, p.ult + amount);
+}
+
 export function updatePlayers(world: World, dt: number) {
   for (const p of world.players.values()) {
     if (!p.alive) continue;
+    p.invulnT -= dt;
+
+    // direção
     let dx = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
     let dy = (p.input.down ? 1 : 0) - (p.input.up ? 1 : 0);
     const len = Math.hypot(dx, dy);
     if (len > 0) {
       dx /= len;
       dy /= len;
+      p.dirX = dx;
+      p.dirY = dy;
     }
-    p.x = clamp(p.x + dx * p.speed * dt, PLAYER_RADIUS, WORLD.width - PLAYER_RADIUS);
-    p.y = clamp(p.y + dy * p.speed * dt, PLAYER_RADIUS, WORLD.height - PLAYER_RADIUS);
+
+    // dash (Shift)
+    p.dashCd -= dt;
+    if (p.input.dash && !p.dashHeld && p.dashCd <= 0 && p.dashT <= 0) {
+      p.dashT = DASH_TIME;
+      p.dashCdMax = (DASH_COOLDOWN * 100) / (100 + p.stats.haste);
+      p.dashCd = p.dashCdMax;
+      world.fx.push({ kind: "dash", x: Math.round(p.x), y: Math.round(p.y) });
+    }
+    p.dashHeld = p.input.dash;
+
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      p.x += p.dirX * DASH_SPEED * dt;
+      p.y += p.dirY * DASH_SPEED * dt;
+    } else {
+      p.x += dx * p.stats.moveSpeed * dt;
+      p.y += dy * p.stats.moveSpeed * dt;
+    }
+    p.x = clamp(p.x, PLAYER_RADIUS, WORLD.width - PLAYER_RADIUS);
+    p.y = clamp(p.y, PLAYER_RADIUS, WORLD.height - PLAYER_RADIUS);
+
+    // pulo (Espaço) — dispara quando aperta, não segurando
+    p.jumpCd -= dt;
+    if (p.input.jump && !p.jumpHeld && p.jumpT <= 0 && p.jumpCd <= 0) p.jumpT = JUMP_TIME;
+    p.jumpHeld = p.input.jump;
+    if (p.jumpT > 0) {
+      p.jumpT = Math.max(0, p.jumpT - dt);
+      p.z = Math.sin((1 - p.jumpT / JUMP_TIME) * Math.PI) * JUMP_HEIGHT;
+      if (p.jumpT === 0) p.jumpCd = JUMP_COOLDOWN;
+    } else {
+      p.z = 0;
+    }
+
+    // regeneração e carga passiva da super magia
+    p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.regen * dt);
+    addUltCharge(p, ULT_PASSIVE_PER_SECOND * dt);
   }
 }

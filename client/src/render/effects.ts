@@ -51,7 +51,25 @@ interface Fading {
   life: number;
   max: number;
   step(p: number, dt: number): void;
+  geometry?: THREE.BufferGeometry; // descartada no fim (se for exclusiva do efeito)
+  onEnd?: () => void;
 }
+
+const meteorGeo = new THREE.DodecahedronGeometry(1, 0);
+const meteorMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, emissive: 0xff5722, emissiveIntensity: 0.9, flatShading: true });
+const discGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
+
+const flashTex = (() => {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
 
 export class Effects {
   private particles: Particle[] = [];
@@ -78,8 +96,8 @@ export class Effects {
     }
   }
 
-  // anel expandindo no chão (subir de nível)
-  ring(pos: THREE.Vector3, color: number) {
+  // anel expandindo no chão
+  ring(pos: THREE.Vector3, color: number, toRadius = 7, life = 0.8) {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(ringGeo, mat);
     mesh.position.set(pos.x, 0.1, pos.z);
@@ -87,13 +105,148 @@ export class Effects {
     this.fading.push({
       obj: mesh,
       mat,
-      life: 0.8,
-      max: 0.8,
+      life,
+      max: life,
       step: (p) => {
-        mesh.scale.setScalar(1 + p * 6);
+        mesh.scale.setScalar(0.5 + Math.sqrt(p) * (toRadius - 0.5));
         mat.opacity = 1 - p;
       },
     });
+  }
+
+  // clarão de luz que cresce e some
+  flash(pos: THREE.Vector3, color: number, size: number, life = 0.3, y = 1) {
+    const mat = new THREE.SpriteMaterial({
+      map: flashTex,
+      color,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(pos.x, y, pos.z);
+    this.scene.add(sprite);
+    this.fading.push({
+      obj: sprite,
+      mat,
+      life,
+      max: life,
+      step: (p) => {
+        sprite.scale.setScalar(size * (0.4 + p * 0.8));
+        mat.opacity = 1 - p;
+      },
+    });
+  }
+
+  explosion(pos: THREE.Vector3, radius: number) {
+    this.flash(pos, 0xff8a00, radius * 2.6, 0.35);
+    this.ring(pos, 0xff7043, radius, 0.45);
+    this.burst(pos, 0xff7a1a, 14, 10);
+    this.burst(pos, 0x5d4037, 6, 6);
+  }
+
+  lightning(pos: THREE.Vector3) {
+    const pts: THREE.Vector3[] = [];
+    let x = pos.x + (Math.random() - 0.5) * 3;
+    let z = pos.z + (Math.random() - 0.5) * 3;
+    for (let i = 0; i <= 8; i++) {
+      const y = 22 - (i / 8) * 22;
+      pts.push(new THREE.Vector3(x, y, z));
+      x += (pos.x - x) * 0.35 + (Math.random() - 0.5) * 1.4;
+      z += (pos.z - z) * 0.35 + (Math.random() - 0.5) * 1.4;
+    }
+    pts[pts.length - 1].set(pos.x, 0, pos.z);
+    const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0), 24, 0.09, 5);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xe3f6ff, transparent: true, blending: THREE.AdditiveBlending });
+    const mesh = new THREE.Mesh(geometry, mat);
+    this.scene.add(mesh);
+    this.fading.push({ obj: mesh, mat, geometry, life: 0.22, max: 0.22, step: (p) => (mat.opacity = 1 - p) });
+    this.flash(pos, 0x80d8ff, 5, 0.3, 0.5);
+    this.burst(pos, 0xb3e5fc, 6, 6);
+  }
+
+  // meteoro caindo do céu e explodindo
+  meteor(pos: THREE.Vector3, radius: number) {
+    const group = new THREE.Group();
+    const rock = new THREE.Mesh(meteorGeo, meteorMat);
+    rock.scale.setScalar(0.7);
+    const fire = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: flashTex, color: 0xff6d00, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    fire.scale.setScalar(3);
+    group.add(rock, fire);
+    const from = new THREE.Vector3(pos.x + 6, 26, pos.z - 6);
+    group.position.copy(from);
+    this.scene.add(group);
+    const mat = fire.material;
+    this.fading.push({
+      obj: group,
+      mat,
+      life: 0.32,
+      max: 0.32,
+      step: (p) => {
+        group.position.lerpVectors(from, new THREE.Vector3(pos.x, 0.3, pos.z), p * p);
+        rock.rotation.x += 0.3;
+        rock.rotation.y += 0.2;
+      },
+      onEnd: () => this.explosion(pos, radius),
+    });
+  }
+
+  // círculo vermelho avisando onde o chefe vai bater
+  warning(pos: THREE.Vector3, radius: number, delay: number) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.2, depthWrite: false });
+    const disc = new THREE.Mesh(discGeo, mat);
+    disc.position.set(pos.x, 0.05, pos.z);
+    disc.scale.setScalar(radius);
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const edge = new THREE.Mesh(ringGeo, edgeMat);
+    edge.scale.setScalar(radius);
+    disc.add(edge);
+    edge.scale.setScalar(1);
+    edge.position.y = 0.01;
+    const fill = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: 0xff5252, transparent: true, opacity: 0.35, depthWrite: false }));
+    fill.position.y = 0.02;
+    disc.add(fill);
+    this.scene.add(disc);
+    this.fading.push({
+      obj: disc,
+      mat,
+      life: delay,
+      max: delay,
+      step: (p) => {
+        fill.scale.setScalar(Math.max(0.001, p)); // enche até a hora do impacto
+        mat.opacity = 0.15 + Math.sin(p * 30) * 0.08;
+      },
+      onEnd: () => {
+        edgeMat.dispose();
+        (fill.material as THREE.Material).dispose();
+      },
+    });
+  }
+
+  impact(pos: THREE.Vector3, radius: number) {
+    this.ring(pos, 0xa1887f, radius, 0.5);
+    this.ring(pos, 0xffffff, radius * 0.6, 0.3);
+    this.burst(pos, 0x8d6e63, 20, 14);
+    this.flash(pos, 0xffccbc, radius * 1.5, 0.25, 0.5);
+  }
+
+  dash(pos: THREE.Vector3) {
+    this.burst(pos, 0x80deea, 10, 5);
+    this.ring(pos, 0x80deea, 2, 0.3);
+  }
+
+  ultCast(pos: THREE.Vector3, radius: number) {
+    this.flash(pos, 0xff6d00, radius * 1.2, 0.6, 2);
+    this.ring(pos, 0xff9100, radius, 0.8);
+    this.ring(pos, 0xffea00, radius * 0.6, 0.6);
+  }
+
+  nova(pos: THREE.Vector3, radius: number) {
+    this.ring(pos, 0x9be7ff, radius, 0.5);
+    this.ring(pos, 0xffffff, radius * 0.7, 0.35);
+    this.burst(pos, 0xb3e5fc, 14, 12);
   }
 
   // número de dano subindo
@@ -139,15 +292,19 @@ export class Effects {
       return true;
     });
 
+    const ended: (() => void)[] = [];
     this.fading = this.fading.filter((f) => {
       f.life -= dt;
       if (f.life <= 0) {
         this.scene.remove(f.obj);
         f.mat.dispose();
+        f.geometry?.dispose();
+        if (f.onEnd) ended.push(f.onEnd);
         return false;
       }
       f.step(1 - f.life / f.max, dt);
       return true;
     });
+    for (const fn of ended) fn(); // depois do filter: podem criar efeitos novos
   }
 }

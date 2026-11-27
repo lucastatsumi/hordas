@@ -9,7 +9,7 @@ _(vazio)_
 
 ## A fazer
 
-### Amigo A — rede, servidor, jogador
+### A (Herculano) — rede, servidor, jogador
 - [ ] Salas com código: criar/entrar numa sala (ex.: `ABCD`) em vez de uma sala só 🤝
 - [ ] Interpolação de verdade no cliente (buffer de snapshots, ~100 ms de atraso) em `client/src/net.ts`
 - [ ] Predição do movimento do próprio jogador (sem atraso ao andar)
@@ -18,8 +18,10 @@ _(vazio)_
 - [ ] Deploy online: servidor (Render/Fly.io/Railway) + cliente (Vercel/Netlify) com `VITE_SERVER_URL`
 - [ ] Dash do jogador (tecla espaço, com recarga) 🤝
 
-### Amigo B — gameplay
-- [ ] Escolha de upgrade ao subir de nível (servidor sorteia 3 opções, jogador escolhe) 🤝 (combinar com C para a tela)
+### B (Leo) — gameplay
+- [ ] Escolha de upgrade ao subir de nível: hoje a magia é sorteada (`learnRandomSpell` em progression.ts); trocar por 3 opções pro jogador escolher 🤝 (combinar com C para a tela)
+- [ ] Mais itens e magias (ex.: lança de gelo, chuva de meteoros, itens lendários únicos com efeito especial)
+- [ ] Inimigos de elite (maiores, brilhando) com chance maior de dropar item raro+
 - [ ] Arma nova: orbes girando em volta do jogador
 - [ ] Arma nova: aura de dano em área
 - [ ] 3 inimigos novos com comportamentos diferentes (rápido, tanque, que atira)
@@ -27,7 +29,7 @@ _(vazio)_
 - [ ] Personagens jogáveis com stats/arma inicial diferentes 🤝
 - [ ] Balanceamento das ondas (curva de dificuldade por tempo e nº de jogadores)
 
-### Amigo C — cliente e visual
+### C (Fuzy) — cliente e visual
 - [ ] Menu inicial: digitar nome (+ código de sala quando A terminar)
 - [ ] Trocar os modelos feitos em código por modelos 3D animados (.glb) com licença livre (ex.: packs CC0 da Quaternius/Kenney) usando GLTFLoader
 - [ ] Cenário mais rico: árvores/ruínas dentro da arena, caminhos, variação de terreno
@@ -44,5 +46,11 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] Super magia Chuva de Meteoros (R) com barra de carga, dash (Shift), chefões (Rei Slime, Golem Ancestral) com pancada no chão, monstros novos (lobo, cogumelo, slime grande, golem) e elites, cenário (ruínas, lagos, fogueiras, cristais, árvores, trilhas)
+
+- [x] 5 magias (Míssil Arcano, Bola de Fogo, Raio, Orbes, Nova de Gelo) aprendidas ao subir de nível
+- [x] Itens com raridade (comum → lendário) que caem dos monstros + poção de vida
+- [x] Atributos do personagem (vida, poder, recarga, velocidade, armadura, crítico, regeneração, coleta) + painel (tecla C)
+- [x] Pulo (Espaço / botão na tela) — no ar não toma dano de contato
 - [x] Cliente em 3D (Three.js): mago low-poly, slimes, morcegos, floresta, sombras, números de dano, partículas, HUD novo
 - [x] Esqueleto: servidor autoritativo, movimento, inimigos perseguindo, tiro automático, gemas de XP, níveis, HUD básico

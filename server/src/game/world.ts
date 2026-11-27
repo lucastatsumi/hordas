@@ -1,16 +1,26 @@
-// Dono: Amigo A (rede)
-import type { Snapshot } from "../../../shared/src/protocol";
+// Dono: A — Herculano (rede)
+import { ULT_MAX, type Snapshot } from "../../../shared/src/protocol";
+import { orbPositions } from "./spells";
 import type { Player, World } from "./types";
+
+// segundos até o 1º chefão. Para testar rápido: PRIMEIRO_CHEFE=10 npm run dev
+export const FIRST_BOSS_AT = Number(process.env.PRIMEIRO_CHEFE ?? 90);
 
 export function createWorld(): World {
   let id = 1;
   return {
     players: new Map(),
     enemies: [],
+    enemyShots: [],
     projectiles: [],
     gems: [],
+    drops: [],
+    fx: [],
+    notices: [],
     elapsed: 0,
     spawnTimer: 1,
+    nextBossAt: FIRST_BOSS_AT,
+    bossCount: 0,
     nextId: () => id++,
   };
 }
@@ -23,22 +33,50 @@ const r = (n: number) => Math.round(n);
 
 // Converte o mundo interno no formato enviado pela rede (só o que o cliente precisa)
 export function toSnapshot(world: World): Snapshot {
+  const players = [...world.players.values()];
+  const boss = world.enemies.find((e) => e.boss);
   return {
     elapsed: world.elapsed,
-    players: [...world.players.values()].map((p) => ({
+    players: players.map((p) => ({
       id: p.id,
       name: p.name,
       x: r(p.x),
       y: r(p.y),
+      z: r(p.z),
       hp: p.hp,
-      maxHp: p.maxHp,
+      maxHp: p.stats.maxHp,
       level: p.level,
       xp: p.xp,
       xpToNext: p.xpToNext,
       alive: p.alive,
+      stats: p.stats,
+      spells: p.spells,
+      items: p.items,
+      ult: Math.min(ULT_MAX, Math.floor(p.ult)),
+      ultActive: p.ultT > 0,
+      dashReady: p.dashCd <= 0 ? 1 : 1 - p.dashCd / p.dashCdMax,
+      dashing: p.dashT > 0,
     })),
-    enemies: world.enemies.map((e) => ({ id: e.id, type: e.type, x: r(e.x), y: r(e.y), hp: e.hp, radius: e.radius })),
-    projectiles: world.projectiles.map((pr) => ({ id: pr.id, x: r(pr.x), y: r(pr.y) })),
+    enemies: world.enemies.map((e) => ({
+      id: e.id,
+      type: e.type,
+      x: r(e.x),
+      y: r(e.y),
+      hp: e.hp,
+      radius: e.radius,
+      slowed: e.slowTimer > 0,
+      elite: e.elite,
+      boss: !!e.boss,
+    })),
+    enemyShots: world.enemyShots.map((s) => ({ id: s.id, kind: s.kind, x: r(s.x), y: r(s.y) })),
+    boss: boss ? { id: boss.id, name: boss.boss!, hp: Math.max(0, boss.hp), maxHp: boss.maxHp } : null,
+    projectiles: world.projectiles.map((pr) => ({ id: pr.id, kind: pr.kind, x: r(pr.x), y: r(pr.y) })),
     gems: world.gems.map((g) => ({ id: g.id, x: r(g.x), y: r(g.y), value: g.value })),
+    orbs: players.flatMap((p) =>
+      p.alive ? orbPositions(p).map((o, i) => ({ id: `${p.id}-${i}`, x: r(o.x), y: r(o.y) })) : [],
+    ),
+    drops: world.drops.map((d) => ({ id: d.id, kind: d.kind, rarity: d.item?.rarity, x: r(d.x), y: r(d.y) })),
+    fx: world.fx,
+    notices: world.notices,
   };
 }

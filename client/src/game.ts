@@ -1,13 +1,27 @@
 // Dono: Amigo C (cliente) — junta rede + 3D + HUD
 import * as THREE from "three";
-import type { EnemyState, GemState, PlayerState, ProjectileState, Snapshot } from "../../shared/src/protocol";
+import {
+  RARITY_INFO,
+  type DropState,
+  type EnemyShotState,
+  type EnemyState,
+  type GemState,
+  type OrbState,
+  type PlayerState,
+  type ProjectileState,
+  type Snapshot,
+} from "../../shared/src/protocol";
 import { connect, getPlayerName } from "./net";
 import { Keyboard } from "./input";
 import { createStage, H, S, W, type Stage } from "./render/stage";
 import {
   createEnemyModel,
+  createEnemyShotModel,
   createGemModel,
+  createItemDropModel,
+  createOrbModel,
   createPlayerModel,
+  createPotionModel,
   createProjectileModel,
   type Model,
   type PlayerModel,
@@ -58,6 +72,10 @@ export class Game {
   private enemies = new Map<number, Tracked<EnemyState>>();
   private gems = new Map<number, Tracked<GemState>>();
   private projectiles = new Map<number, Tracked<ProjectileState>>();
+  private orbs = new Map<string, Tracked<OrbState>>();
+  private drops = new Map<number, Tracked<DropState>>();
+  private enemyShots = new Map<number, Tracked<EnemyShotState>>();
+  private shakeAmount = 0;
 
   constructor(container: HTMLElement) {
     const r = this.renderer;
@@ -70,7 +88,7 @@ export class Game {
 
     this.stage = createStage(this.scene);
     this.effects = new Effects(this.scene);
-    this.hud = new Hud(container);
+    this.hud = new Hud(container, (button, down) => (this.keys.virtual[button] = down));
 
     const resize = () => {
       r.setSize(window.innerWidth, window.innerHeight);
@@ -109,34 +127,107 @@ export class Game {
       const tr = this.players.get(p.id)!;
       tr.model.setHp(p.hp / p.maxHp);
       tr.model.setAlive(p.alive);
+      tr.target.y = p.z * S; // altura do pulo
     }
 
     const me = s.players.find((p) => p.id === this.myId);
     if (prevMe && me) {
-      if (me.hp < prevMe.hp - 0.5) this.hud.hurt();
+      if (me.hp < prevMe.hp - 0.5) {
+        this.hud.hurt();
+        this.shake(me.hp < prevMe.hp - 8 ? 0.5 : 0.15);
+      }
       if (me.level > prevMe.level) this.hud.levelUp(me.level);
     }
 
     this.sync(
       this.enemies,
       s.enemies,
-      (e) => createEnemyModel(e.type, e.radius),
+      (e) => createEnemyModel(e.type, e.radius, e.elite),
       (tr, next) => {
         if (next.hp < tr.state.hp) {
           tr.model.flash();
           this.effects.damageNumber(tr.model.root.position, tr.state.hp - Math.max(0, next.hp));
         }
+        tr.model.setSlowed?.(next.slowed);
       },
       (tr) => {
         if (tr.state.hp > 0) this.effects.damageNumber(tr.model.root.position, tr.state.hp);
-        this.effects.burst(tr.model.root.position, tr.model.color);
+        if (tr.state.boss) {
+          this.effects.explosion(tr.model.root.position, 6);
+          this.effects.burst(tr.model.root.position, tr.model.color, 40, 18);
+          this.shake(1.2);
+        } else {
+          this.effects.burst(tr.model.root.position, tr.model.color, tr.state.elite ? 24 : 12);
+        }
       },
+    );
+    this.sync(this.enemyShots, s.enemyShots, (sh) => createEnemyShotModel(sh.kind), undefined, (tr) =>
+      this.effects.burst(tr.model.root.position, tr.model.color, 5, 4),
     );
 
     this.sync(this.gems, s.gems, () => createGemModel(), undefined, (tr) =>
       this.effects.burst(tr.model.root.position, 0x5ef2e0, 5, 3),
     );
-    this.sync(this.projectiles, s.projectiles, () => createProjectileModel());
+    this.sync(this.projectiles, s.projectiles, (pr) => createProjectileModel(pr.kind));
+    this.sync(this.orbs, s.orbs, () => createOrbModel());
+    this.sync(
+      this.drops,
+      s.drops,
+      (d) =>
+        d.kind === "pocao"
+          ? createPotionModel()
+          : createItemDropModel(d.rarity ?? "comum", RARITY_INFO[d.rarity ?? "comum"].color),
+      undefined,
+      (tr) => {
+        this.effects.flash(tr.model.root.position, tr.model.color, 4, 0.4, 0.6);
+        this.effects.burst(tr.model.root.position, tr.model.color, 10, 5);
+      },
+    );
+
+    // efeitos de magia
+    for (const fx of s.fx) {
+      const pos = new THREE.Vector3(fx.x * S, 0, fx.y * S);
+      const radius = (fx.radius ?? 60) * S;
+      const near = !me || Math.hypot(pos.x - me.x * S, pos.z - me.y * S) < 20;
+      switch (fx.kind) {
+        case "explosao":
+          this.effects.explosion(pos, radius);
+          break;
+        case "raio":
+          this.effects.lightning(pos);
+          break;
+        case "nova":
+          this.effects.nova(pos, radius);
+          break;
+        case "meteoro":
+          this.effects.meteor(pos, radius);
+          if (near) this.shake(0.12);
+          break;
+        case "aviso":
+          this.effects.warning(pos, radius, fx.delay ?? 1);
+          break;
+        case "impacto":
+          this.effects.impact(pos, radius);
+          if (near) this.shake(0.9);
+          break;
+        case "dash":
+          this.effects.dash(pos);
+          break;
+        case "ult":
+          this.effects.ultCast(pos, radius);
+          if (near) this.shake(0.6);
+          break;
+      }
+    }
+
+    // mensagens: as minhas, as gerais ("*") e lendários dos amigos
+    for (const n of s.notices) {
+      if (n.playerId === this.myId || n.playerId === "*") this.hud.notice(n.text, n.rarity);
+      else if (n.rarity === "lendario") {
+        const who = s.players.find((p) => p.id === n.playerId)?.name ?? "Alguém";
+        this.hud.notice(`${who} achou ${n.text}`, n.rarity);
+      }
+    }
   }
 
   // Cria / atualiza / remove modelos para bater com o snapshot.
@@ -181,13 +272,17 @@ export class Game {
     // suaviza o movimento entre snapshots (interpolação melhor = tarefa do Amigo A)
     const k = 1 - Math.exp(-dt * 14);
     const turn = 1 - Math.exp(-dt * 12);
-    const maps = [this.players, this.enemies, this.gems, this.projectiles] as Map<unknown, Tracked<unknown>>[];
+    const maps = [this.players, this.enemies, this.gems, this.projectiles, this.orbs, this.drops, this.enemyShots] as Map<
+      unknown,
+      Tracked<unknown>
+    >[];
     for (const map of maps) {
       for (const tr of map.values()) {
         const pos = tr.model.root.position;
         const dx = tr.target.x - pos.x;
         const dz = tr.target.z - pos.z;
         pos.x += dx * k;
+        pos.y += (tr.target.y - pos.y) * Math.min(1, k * 1.6);
         pos.z += dz * k;
         const speed = Math.hypot(dx, dz) * 14;
         if (speed > 0.3) {
@@ -199,14 +294,28 @@ export class Game {
     }
 
     const me = this.players.get(this.myId);
-    if (me) this.camTarget.lerp(me.model.root.position, 1 - Math.exp(-dt * 8));
+    if (me) {
+      const p = me.model.root.position;
+      this.camTarget.lerp(new THREE.Vector3(p.x, 0, p.z), 1 - Math.exp(-dt * 8)); // câmera não pula junto
+    }
     this.camera.position.copy(this.camTarget).add(CAMERA_OFFSET);
     this.camera.lookAt(this.camTarget.x, 0.8, this.camTarget.z);
+    if (this.shakeAmount > 0.01) {
+      // tremida de câmera
+      this.camera.position.x += (Math.random() - 0.5) * this.shakeAmount;
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmount;
+      this.shakeAmount *= Math.exp(-dt * 9);
+    }
     this.stage.follow(this.camTarget.x, this.camTarget.z);
+    this.stage.update(t);
 
     this.effects.update(dt);
     this.hud.update(this.snapshot, this.myId);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private shake(amount: number) {
+    this.shakeAmount = Math.min(1.5, Math.max(this.shakeAmount, amount));
   }
 
   private sendInput() {

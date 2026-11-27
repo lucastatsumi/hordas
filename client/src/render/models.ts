@@ -10,6 +10,7 @@ export interface Model {
   animate(t: number, dt: number, speed: number): void;
   flash(): void;
   dispose(): void;
+  setSlowed?(slowed: boolean): void;
 }
 
 export interface PlayerModel extends Model {
@@ -47,6 +48,12 @@ const geo = {
   blob: new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2),
   ring: new THREE.RingGeometry(0.85, 1.05, 32).rotateX(-Math.PI / 2),
   wing: makeWingGeometry(),
+  box: new THREE.BoxGeometry(1, 1, 1),
+  beam: new THREE.CylinderGeometry(1, 1, 1, 12, 1, true),
+  neck: new THREE.CylinderGeometry(0.08, 0.1, 0.2, 8),
+  stem: new THREE.CylinderGeometry(0.8, 1, 1, 10),
+  dome: new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+  crownBand: new THREE.CylinderGeometry(0.55, 0.55, 0.25, 12, 1, true),
 };
 
 const mats = {
@@ -65,6 +72,17 @@ const mats = {
   }),
   bullet: new THREE.MeshBasicMaterial({ color: 0xfff59d }),
   meRing: new THREE.MeshBasicMaterial({ color: 0x4fc3f7, transparent: true, opacity: 0.85, depthWrite: false }),
+  fire: new THREE.MeshBasicMaterial({ color: 0xffb300 }),
+  arcane: new THREE.MeshBasicMaterial({ color: 0xe1d4ff }),
+  orb: new THREE.MeshBasicMaterial({ color: 0xf3c6ff }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.6, roughness: 0.3 }),
+  potion: new THREE.MeshStandardMaterial({ color: 0xff2d55, emissive: 0x880022, roughness: 0.1, transparent: true, opacity: 0.9 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0xddeeff, roughness: 0.1, transparent: true, opacity: 0.6 }),
+  slowed: new THREE.MeshBasicMaterial({ color: 0x9be7ff, transparent: true, opacity: 0.35, depthWrite: false }),
+  yellowEye: new THREE.MeshBasicMaterial({ color: 0xffeb3b }),
+  eliteRing: new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }),
+  rock: new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.9, flatShading: true }),
+  spore: new THREE.MeshBasicMaterial({ color: 0xc6ff00 }),
 };
 
 const glowTex = (() => {
@@ -113,17 +131,25 @@ function addEyes(parent: THREE.Object3D, x: number, y: number, z: number, size: 
   }
 }
 
+// pisca ao tomar dano; `base` = brilho normal (azul quando congelado)
 function flasher(materials: THREE.MeshStandardMaterial[], hex = 0xffffff) {
   let left = 0;
+  let base = 0x000000;
   return {
     flash() {
       left = 0.09;
       for (const m of materials) m.emissive.setHex(hex);
     },
+    setSlowed(slowed: boolean) {
+      const next = slowed ? 0x1e6fb8 : 0x000000;
+      if (next === base) return;
+      base = next;
+      if (left <= 0) for (const m of materials) m.emissive.setHex(base);
+    },
     tick(dt: number) {
       if (left <= 0) return;
       left -= dt;
-      if (left <= 0) for (const m of materials) m.emissive.setHex(0x000000);
+      if (left <= 0) for (const m of materials) m.emissive.setHex(base);
     },
   };
 }
@@ -243,31 +269,95 @@ export function createPlayerModel(color: number, name: string, isMe: boolean): P
 
 // ---------- inimigos ----------
 
-export function createEnemyModel(type: string, radiusPx: number): Model {
+export function createEnemyModel(type: string, radiusPx: number, elite = false): Model {
   const r = radiusPx * S * 1.2;
+  let model: Model;
   switch (type) {
     case "slime":
-      return slime(r);
+      model = slime(r, 0x7ed957);
+      break;
+    case "slime_grande":
+      model = slime(r, 0x3fa3d9);
+      break;
+    case "rei_slime":
+      model = slime(r, 0xb84fd9, true);
+      break;
     case "morcego":
-      return bat(r);
+      model = bat(r);
+      break;
+    case "lobo":
+      model = wolf(r);
+      break;
+    case "cogumelo":
+      model = mushroom(r);
+      break;
+    case "golem":
+      model = golem(r, false);
+      break;
+    case "golem_ancestral":
+      model = golem(r, true);
+      break;
     default:
-      return spiky(r);
+      model = spiky(r);
   }
+  if (elite) addEliteAura(model, r);
+  return model;
 }
 
-function slime(r: number): Model {
-  const color = 0x7ed957;
+// elite: aura dourada + anel no chão
+function addEliteAura(model: Model, r: number) {
+  const glow = glowSprite(0xffd54f, r * 4.5);
+  glow.position.y = r;
+  const ring = new THREE.Mesh(geo.ring, mats.eliteRing);
+  ring.scale.setScalar(r * 1.2);
+  ring.position.y = 0.04;
+  model.root.add(glow, ring);
+  const base = model.animate;
+  model.animate = (t, dt, speed) => {
+    base(t, dt, speed);
+    ring.rotation.y = t * 2;
+    glow.scale.setScalar(r * (4.2 + Math.sin(t * 5) * 0.4));
+  };
+}
+
+function crown(scale: number) {
+  const g = new THREE.Group();
+  const band = new THREE.Mesh(geo.crownBand, mats.gold);
+  g.add(band);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const spike = new THREE.Mesh(geo.ear, mats.gold);
+    spike.scale.set(0.35, 0.6, 0.35);
+    spike.position.set(Math.cos(a) * 0.5, 0.35, Math.sin(a) * 0.5);
+    const gem = new THREE.Mesh(geo.eye, mats.redEye);
+    gem.scale.setScalar(0.09);
+    gem.position.set(Math.cos(a) * 0.53, 0.05, Math.sin(a) * 0.53);
+    g.add(spike, gem);
+  }
+  g.scale.setScalar(scale);
+  return g;
+}
+
+function slime(r: number, color: number, king = false): Model {
   const root = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.2, metalness: 0.05 });
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.2, metalness: 0.05, transparent: true, opacity: 0.92 });
   const body = new THREE.Mesh(geo.sphere, mat);
+  body.castShadow = r > 1;
   addEyes(body, 0.32, 0.25, 0.82, 0.24);
   root.add(body, blobShadow(r * 1.1));
+  if (king) {
+    const c = crown(1); // filho do corpo: coordenadas relativas à esfera de raio 1
+    c.position.y = 0.95;
+    c.scale.set(0.75, 0.9, 0.75);
+    body.add(c);
+  }
   const phase = Math.random() * 10;
   const f = flasher([mat]);
   return {
     root,
     color,
     flash: f.flash,
+    setSlowed: f.setSlowed,
     dispose: () => mat.dispose(),
     animate(t, dt) {
       f.tick(dt);
@@ -316,12 +406,235 @@ function bat(r: number): Model {
     root,
     color,
     flash: f.flash,
+    setSlowed: f.setSlowed,
     dispose: () => (mat.dispose(), wingMat.dispose()),
     animate(t, dt) {
       f.tick(dt);
       body.position.y = 1.5 + Math.sin(t * 3 + phase) * 0.2;
       const flap = Math.sin(t * 22 + phase);
       for (const w of wings) w.rotation.z = w.userData.sx * flap * 0.7;
+    },
+  };
+}
+
+function wolf(r: number): Model {
+  const color = 0x8d8d99;
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body, blobShadow(r * 1.2));
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x4a4a55, roughness: 0.8, flatShading: true });
+  const s = r; // escala geral
+
+  const torso = new THREE.Mesh(geo.box, mat);
+  torso.scale.set(0.9 * s, 0.75 * s, 1.7 * s);
+  torso.position.y = 1.05 * s;
+  const head = new THREE.Mesh(geo.box, mat);
+  head.scale.set(0.75 * s, 0.7 * s, 0.75 * s);
+  head.position.set(0, 1.45 * s, 1.0 * s);
+  const snout = new THREE.Mesh(geo.box, dark);
+  snout.scale.set(0.4 * s, 0.35 * s, 0.5 * s);
+  snout.position.set(0, 1.3 * s, 1.55 * s);
+  const tail = new THREE.Mesh(geo.ear, dark);
+  tail.scale.set(0.35 * s, 0.9 * s, 0.35 * s);
+  tail.position.set(0, 1.3 * s, -1.0 * s);
+  tail.rotation.x = -1.1;
+  body.add(torso, head, snout, tail);
+
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(geo.ear, dark);
+    ear.scale.setScalar(0.4 * s);
+    ear.position.set(sx * 0.25 * s, 1.95 * s, 0.9 * s);
+    const eye = new THREE.Mesh(geo.eye, mats.yellowEye);
+    eye.scale.setScalar(0.1 * s);
+    eye.position.set(sx * 0.22 * s, 1.55 * s, 1.38 * s);
+    body.add(ear, eye);
+  }
+  const legs: THREE.Mesh[] = [];
+  for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const leg = new THREE.Mesh(geo.box, dark);
+    leg.scale.set(0.22 * s, 0.75 * s, 0.22 * s);
+    leg.position.set(lx * 0.3 * s, 0.38 * s, lz * 0.55 * s);
+    legs.push(leg);
+    body.add(leg);
+  }
+  torso.castShadow = true;
+
+  const phase = Math.random() * 10;
+  const f = flasher([mat, dark]);
+  return {
+    root,
+    color,
+    flash: f.flash,
+    setSlowed: f.setSlowed,
+    dispose: () => (mat.dispose(), dark.dispose()),
+    animate(t, dt) {
+      f.tick(dt);
+      const run = Math.sin(t * 16 + phase);
+      legs.forEach((leg, i) => (leg.rotation.x = (i % 3 === 0 ? 1 : -1) * run * 0.7));
+      body.position.y = Math.abs(run) * 0.12 * s;
+      tail.rotation.z = Math.sin(t * 10 + phase) * 0.4;
+    },
+  };
+}
+
+function mushroom(r: number): Model {
+  const color = 0xe53935;
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body, blobShadow(r * 1.1));
+  const capMat = new THREE.MeshStandardMaterial({ color, roughness: 0.5, flatShading: true });
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0xf5e6c8, roughness: 0.8 });
+
+  const stem = new THREE.Mesh(geo.stem, stemMat);
+  stem.scale.set(r * 0.55, r * 1.1, r * 0.55);
+  stem.position.y = r * 0.55;
+  const cap = new THREE.Mesh(geo.dome, capMat);
+  cap.scale.set(r * 1.15, r * 0.85, r * 1.15);
+  cap.position.y = r * 1.05;
+  cap.castShadow = true;
+  body.add(stem, cap);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    const dot = new THREE.Mesh(geo.eye, mats.eyeWhite);
+    dot.scale.setScalar(r * 0.16);
+    dot.position.set(Math.cos(a) * r * 0.7, r * 1.55, Math.sin(a) * r * 0.7);
+    body.add(dot);
+  }
+  const face = new THREE.Group();
+  face.position.set(0, r * 0.7, r * 0.45);
+  face.scale.setScalar(r * 0.5);
+  addEyes(face, 0.35, 0, 0.2, 0.3);
+  body.add(face);
+
+  const phase = Math.random() * 10;
+  const f = flasher([capMat, stemMat]);
+  return {
+    root,
+    color,
+    flash: f.flash,
+    setSlowed: f.setSlowed,
+    dispose: () => (capMat.dispose(), stemMat.dispose()),
+    animate(t, dt) {
+      f.tick(dt);
+      const s = Math.sin(t * 5 + phase);
+      body.scale.set(1 - s * 0.05, 1 + s * 0.08, 1 - s * 0.05);
+      body.rotation.z = Math.sin(t * 3 + phase) * 0.08;
+    },
+  };
+}
+
+function golem(r: number, ancient: boolean): Model {
+  const color = ancient ? 0x6d5a4b : 0x8a8f96;
+  const glowColor = ancient ? 0xff7a1a : 0x4dd0e1;
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body, blobShadow(r * 1.2));
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true });
+  const moss = new THREE.MeshStandardMaterial({ color: 0x5c8a3a, roughness: 1, flatShading: true });
+  const glowMat = new THREE.MeshBasicMaterial({ color: glowColor });
+
+  const torso = new THREE.Mesh(geo.ico, mat);
+  torso.scale.set(r * 0.95, r * 0.85, r * 0.8);
+  torso.position.y = r * 1.25;
+  const head = new THREE.Mesh(geo.ico, mat);
+  head.scale.setScalar(r * 0.42);
+  head.position.set(0, r * 2.05, r * 0.15);
+  const core = new THREE.Mesh(geo.octa, glowMat);
+  core.scale.setScalar(r * 0.2);
+  core.position.set(0, r * 1.3, r * 0.72);
+  const coreGlow = glowSprite(glowColor, r * 1.6);
+  coreGlow.position.copy(core.position);
+  body.add(torso, head, core, coreGlow);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(geo.eye, glowMat);
+    eye.scale.setScalar(r * 0.08);
+    eye.position.set(sx * r * 0.16, r * 2.1, r * 0.52);
+    body.add(eye);
+  }
+  if (ancient) {
+    const top = new THREE.Mesh(geo.ico, moss);
+    top.scale.set(r * 0.7, r * 0.3, r * 0.6);
+    top.position.set(0, r * 1.95, -r * 0.1);
+    body.add(top);
+  }
+  const arms: THREE.Group[] = [];
+  for (const sx of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * r * 1.0, r * 1.6, 0);
+    const arm = new THREE.Mesh(geo.ico, mat);
+    arm.scale.set(r * 0.38, r * 0.7, r * 0.38);
+    arm.position.y = -r * 0.6;
+    const fist = new THREE.Mesh(geo.ico, mat);
+    fist.scale.setScalar(r * 0.42);
+    fist.position.y = -r * 1.25;
+    pivot.add(arm, fist);
+    arms.push(pivot);
+    body.add(pivot);
+  }
+  for (const sx of [-1, 1]) {
+    const leg = new THREE.Mesh(geo.box, mat);
+    leg.scale.set(r * 0.42, r * 0.6, r * 0.45);
+    leg.position.set(sx * r * 0.42, r * 0.3, 0);
+    body.add(leg);
+  }
+  torso.castShadow = head.castShadow = true;
+
+  const phase = Math.random() * 10;
+  const f = flasher([mat]);
+  return {
+    root,
+    color,
+    flash: f.flash,
+    setSlowed: f.setSlowed,
+    dispose: () => (mat.dispose(), moss.dispose(), glowMat.dispose()),
+    animate(t, dt, speed) {
+      f.tick(dt);
+      const walk = speed > 0.2 ? Math.sin(t * 5 + phase) : 0;
+      arms[0].rotation.x = walk * 0.5;
+      arms[1].rotation.x = -walk * 0.5;
+      body.rotation.z = walk * 0.05;
+      coreGlow.scale.setScalar(r * (1.5 + Math.sin(t * 4) * 0.2));
+    },
+  };
+}
+
+// projéteis dos inimigos
+export function createEnemyShotModel(kind: string): Model {
+  const root = new THREE.Group();
+  if (kind === "pedra") {
+    const rock = new THREE.Mesh(geo.ico, mats.rock);
+    rock.scale.setScalar(0.45);
+    rock.position.y = 1.1;
+    rock.castShadow = true;
+    const glow = glowSprite(0xff7a1a, 1.6);
+    glow.position.y = 1.1;
+    root.add(rock, glow, blobShadow(0.4));
+    return {
+      root,
+      color: 0x8d6e63,
+      flash() {},
+      dispose() {},
+      animate(_t, dt) {
+        rock.rotation.x += dt * 8;
+        rock.rotation.z += dt * 6;
+      },
+    };
+  }
+  const spore = new THREE.Mesh(geo.lowSphere, mats.spore);
+  spore.scale.setScalar(0.25);
+  spore.position.y = 1;
+  const glow = glowSprite(0x76ff03, 1.3);
+  glow.position.y = 1;
+  root.add(spore, glow, blobShadow(0.25));
+  return {
+    root,
+    color: 0x76ff03,
+    flash() {},
+    dispose() {},
+    animate(t) {
+      spore.rotation.y = t * 5;
+      glow.scale.setScalar(1.2 + Math.sin(t * 20) * 0.2);
     },
   };
 }
@@ -341,6 +654,7 @@ function spiky(r: number): Model {
     root,
     color,
     flash: f.flash,
+    setSlowed: f.setSlowed,
     dispose: () => mat.dispose(),
     animate(_t, dt, speed) {
       f.tick(dt);
@@ -370,13 +684,142 @@ export function createGemModel(): Model {
   };
 }
 
-export function createProjectileModel(): Model {
+export function createProjectileModel(kind: string): Model {
   const root = new THREE.Group();
-  const core = new THREE.Mesh(geo.sphere, mats.bullet);
+  if (kind === "fogo") {
+    const core = new THREE.Mesh(geo.lowSphere, mats.fire);
+    core.scale.setScalar(0.32);
+    core.position.y = 1.2;
+    const glow = glowSprite(0xff6a00, 2.4);
+    glow.position.y = 1.2;
+    const glow2 = glowSprite(0xffd54f, 1.1);
+    glow2.position.y = 1.2;
+    root.add(core, glow, glow2);
+    return {
+      root,
+      color: 0xff6a00,
+      flash() {},
+      dispose() {},
+      animate(t) {
+        core.rotation.x = t * 9;
+        core.rotation.y = t * 7;
+        glow.scale.setScalar(2.2 + Math.sin(t * 30) * 0.3);
+      },
+    };
+  }
+  const core = new THREE.Mesh(geo.sphere, mats.arcane);
   core.scale.setScalar(0.17);
   core.position.y = 1.2;
-  const glow = glowSprite(0xffe066, 1.3);
+  const glow = glowSprite(0xb388ff, 1.4);
   glow.position.y = 1.2;
   root.add(core, glow);
-  return { root, color: 0xffe066, flash() {}, dispose() {}, animate() {} };
+  return { root, color: 0xb388ff, flash() {}, dispose() {}, animate() {} };
+}
+
+export function createOrbModel(): Model {
+  const root = new THREE.Group();
+  const core = new THREE.Mesh(geo.sphere, mats.orb);
+  core.scale.setScalar(0.28);
+  core.position.y = 1.1;
+  const glow = glowSprite(0xd500f9, 1.8);
+  glow.position.y = 1.1;
+  root.add(core, glow, blobShadow(0.3));
+  const phase = Math.random() * 10;
+  return {
+    root,
+    color: 0xd500f9,
+    flash() {},
+    dispose() {},
+    animate(t) {
+      core.position.y = glow.position.y = 1.1 + Math.sin(t * 5 + phase) * 0.15;
+    },
+  };
+}
+
+// ---------- drops ----------
+
+const BEAM_HEIGHT: Record<string, number> = { comum: 0, incomum: 2, raro: 3.5, epico: 5.5, lendario: 10 };
+
+export function createItemDropModel(rarity: string, color: number): Model {
+  const root = new THREE.Group();
+  const chest = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x5a3a1a, flatShading: true });
+  const base = new THREE.Mesh(geo.box, bodyMat);
+  base.scale.set(0.7, 0.4, 0.5);
+  base.position.y = 0.2;
+  const lid = new THREE.Mesh(geo.box, trimMat);
+  lid.scale.set(0.76, 0.16, 0.56);
+  lid.position.y = 0.48;
+  const lock = new THREE.Mesh(geo.box, mats.gold);
+  lock.scale.set(0.12, 0.16, 0.06);
+  lock.position.set(0, 0.36, 0.27);
+  for (const m of [base, lid]) m.castShadow = true;
+  chest.add(base, lid, lock);
+  root.add(chest, blobShadow(0.5));
+
+  const glow = glowSprite(color, rarity === "lendario" ? 3.2 : rarity === "comum" ? 1.2 : 2);
+  glow.position.y = 0.4;
+  root.add(glow);
+
+  let beamMat: THREE.MeshBasicMaterial | null = null;
+  const h = BEAM_HEIGHT[rarity] ?? 0;
+  if (h > 0) {
+    beamMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.35,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const beam = new THREE.Mesh(geo.beam, beamMat);
+    beam.scale.set(rarity === "lendario" ? 0.5 : 0.3, h, rarity === "lendario" ? 0.5 : 0.3);
+    beam.position.y = h / 2;
+    root.add(beam);
+  }
+
+  const phase = Math.random() * 10;
+  return {
+    root,
+    color,
+    flash() {},
+    dispose() {
+      bodyMat.dispose();
+      trimMat.dispose();
+      beamMat?.dispose();
+    },
+    animate(t) {
+      chest.rotation.y = t * 1.5 + phase;
+      chest.position.y = 0.15 + Math.sin(t * 3 + phase) * 0.1;
+      if (beamMat) beamMat.opacity = 0.28 + Math.sin(t * 4 + phase) * 0.1;
+    },
+  };
+}
+
+export function createPotionModel(): Model {
+  const root = new THREE.Group();
+  const flask = new THREE.Group();
+  const bottle = new THREE.Mesh(geo.sphere, mats.potion);
+  bottle.scale.setScalar(0.28);
+  bottle.position.y = 0.3;
+  const neck = new THREE.Mesh(geo.neck, mats.glass);
+  neck.position.y = 0.62;
+  const cork = new THREE.Mesh(geo.neck, mats.wood);
+  cork.scale.set(1.1, 0.5, 1.1);
+  cork.position.y = 0.78;
+  flask.add(bottle, neck, cork);
+  const glow = glowSprite(0xff3355, 1.4);
+  glow.position.y = 0.35;
+  root.add(flask, glow, blobShadow(0.3));
+  const phase = Math.random() * 10;
+  return {
+    root,
+    color: 0xff3355,
+    flash() {},
+    dispose() {},
+    animate(t) {
+      flask.position.y = 0.1 + Math.sin(t * 3 + phase) * 0.1;
+      flask.rotation.y = t + phase;
+    },
+  };
 }

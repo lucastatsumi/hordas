@@ -4,9 +4,9 @@ import type { Server } from "socket.io";
 import { TICK_RATE, type ClientToServer, type InputState, type ServerToClient } from "../../shared/src/protocol";
 import { createWorld, toSnapshot } from "./game/world";
 import { createPlayer, updatePlayers } from "./game/players";
-import { updateEnemies, updateSpawns } from "./game/enemies";
-import { updateProjectiles, updateWeapons } from "./game/weapons";
-import { updateGems } from "./game/progression";
+import { updateEnemies, updateEnemyShots, updateSpawns } from "./game/enemies";
+import { updateProjectiles, updateSpells } from "./game/spells";
+import { updatePickups } from "./game/progression";
 import type { World } from "./game/types";
 
 const ROUND_RESET_SECONDS = 5;
@@ -37,6 +37,9 @@ export class Room {
       down: !!input?.down,
       left: !!input?.left,
       right: !!input?.right,
+      jump: !!input?.jump,
+      dash: !!input?.dash,
+      ult: !!input?.ult,
     };
   }
 
@@ -52,12 +55,15 @@ export class Room {
     updatePlayers(w, dt);
     updateSpawns(w, dt);
     updateEnemies(w, dt);
-    updateWeapons(w, dt);
+    updateEnemyShots(w, dt);
+    updateSpells(w, dt);
     updateProjectiles(w, dt);
-    updateGems(w, dt);
+    updatePickups(w, dt);
     this.checkRoundOver(dt);
 
     this.io.emit("snapshot", toSnapshot(this.world));
+    this.world.fx = [];
+    this.world.notices = [];
   }
 
   // Todos morreram -> espera alguns segundos e recomeça a rodada com os mesmos jogadores
