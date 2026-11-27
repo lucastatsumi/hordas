@@ -1,0 +1,78 @@
+// Dono: Amigo A (rede)
+// O servidor é AUTORITATIVO: toda a simulação roda aqui, o cliente só manda input e desenha.
+import type { Server } from "socket.io";
+import { TICK_RATE, type ClientToServer, type InputState, type ServerToClient } from "../../shared/src/protocol";
+import { createWorld, toSnapshot } from "./game/world";
+import { createPlayer, updatePlayers } from "./game/players";
+import { updateEnemies, updateSpawns } from "./game/enemies";
+import { updateProjectiles, updateWeapons } from "./game/weapons";
+import { updateGems } from "./game/progression";
+import type { World } from "./game/types";
+
+const ROUND_RESET_SECONDS = 5;
+
+export class Room {
+  private world: World = createWorld();
+  private lastTick = performance.now();
+  private resetTimer = 0;
+
+  constructor(private io: Server<ClientToServer, ServerToClient>) {
+    setInterval(() => this.tick(), 1000 / TICK_RATE);
+  }
+
+  addPlayer(id: string, name: string) {
+    this.world.players.set(id, createPlayer(id, name));
+  }
+
+  removePlayer(id: string) {
+    this.world.players.delete(id);
+    if (this.world.players.size === 0) this.world = createWorld();
+  }
+
+  setInput(id: string, input: InputState) {
+    const player = this.world.players.get(id);
+    if (!player) return;
+    player.input = {
+      up: !!input?.up,
+      down: !!input?.down,
+      left: !!input?.left,
+      right: !!input?.right,
+    };
+  }
+
+  private tick() {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+
+    const w = this.world;
+    if (w.players.size === 0) return;
+
+    w.elapsed += dt;
+    updatePlayers(w, dt);
+    updateSpawns(w, dt);
+    updateEnemies(w, dt);
+    updateWeapons(w, dt);
+    updateProjectiles(w, dt);
+    updateGems(w, dt);
+    this.checkRoundOver(dt);
+
+    this.io.emit("snapshot", toSnapshot(this.world));
+  }
+
+  // Todos morreram -> espera alguns segundos e recomeça a rodada com os mesmos jogadores
+  private checkRoundOver(dt: number) {
+    const anyAlive = [...this.world.players.values()].some((p) => p.alive);
+    if (anyAlive) {
+      this.resetTimer = 0;
+      return;
+    }
+    this.resetTimer += dt;
+    if (this.resetTimer < ROUND_RESET_SECONDS) return;
+
+    const old = this.world.players;
+    this.world = createWorld();
+    for (const p of old.values()) this.world.players.set(p.id, createPlayer(p.id, p.name));
+    this.resetTimer = 0;
+  }
+}
