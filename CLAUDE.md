@@ -3,7 +3,7 @@
 Jogo **original** no estilo survivors-like (visão de cima, ataque automático, ondas de monstros, XP e níveis), **multiplayer online** no navegador.
 Não copie nomes, personagens, arte, sons ou fases de jogos existentes.
 
-São 3 pessoas (Amigo A, B e C), cada uma com até 3 Claudes rodando em paralelo. Estas regras existem para ninguém fazer a mesma coisa duas vezes.
+São 3 pessoas — **A = Herculano**, **B = Leo**, **C = Fuzy** — cada uma com até 3 Claudes rodando em paralelo. Estas regras existem para ninguém fazer a mesma coisa duas vezes.
 
 ## Antes de escrever qualquer código (OBRIGATÓRIO)
 
@@ -18,9 +18,9 @@ São 3 pessoas (Amigo A, B e C), cada uma com até 3 Claudes rodando em paralelo
 
 | Dono | Área | Arquivos/pastas |
 |---|---|---|
-| **Amigo A** | Rede, servidor, salas, jogador (movimento) | `server/src/index.ts`, `server/src/room.ts`, `server/src/game/world.ts`, `server/src/game/players.ts`, `client/src/net.ts` |
-| **Amigo B** | Gameplay: inimigos, ondas, armas, XP, upgrades, balanceamento | `server/src/game/enemies.ts`, `server/src/game/weapons.ts`, `server/src/game/progression.ts` (e novos arquivos em `server/src/game/` sobre gameplay) |
-| **Amigo C** | Cliente 3D: modelos, cenário, efeitos, câmera, HUD, menus, som | `client/src/main.ts`, `client/src/game.ts`, `client/src/input.ts`, `client/src/render/`, `client/src/ui/`, `client/public/` |
+| **A — Herculano** | Rede, servidor, salas, jogador (movimento) | `server/src/index.ts`, `server/src/room.ts`, `server/src/game/world.ts`, `server/src/game/players.ts`, `client/src/net.ts` |
+| **B — Leo** | Gameplay: inimigos, ondas, armas, XP, upgrades, balanceamento | `server/src/game/enemies.ts`, `server/src/game/weapons.ts`, `server/src/game/progression.ts` (e novos arquivos em `server/src/game/` sobre gameplay) |
+| **C — Fuzy** | Cliente 3D: modelos, cenário, efeitos, câmera, HUD, menus, som | `client/src/main.ts`, `client/src/game.ts`, `client/src/input.ts`, `client/src/render/`, `client/src/ui/`, `client/public/` |
 
 **Não edite arquivos de outro dono.** Se precisar de algo dele, escreva no `TASKS.md` (seção "Pedidos entre áreas") e avise o humano.
 
