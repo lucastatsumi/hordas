@@ -12,6 +12,7 @@ import {
   hasScenery,
 } from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
+import { criarAmbiente } from "../mapa/ambiente";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
 export const S = 1 / 20;
@@ -78,14 +79,17 @@ export function createStage(scene: THREE.Scene): Stage {
     addVillage(scene, rng(99), W / 2);
     addBossLairs(scene, rng(55), W, H);
   }
+  const ambiente = criarAmbiente(scene); // água, fogueiras, cristais e partículas (mapa/ambiente.ts)
 
   return {
     follow(x, z) {
       sun.position.set(x + 22, 45, z + 18);
       sun.target.position.set(x, 0, z);
+      ambiente.follow(x, z);
     },
     update(t) {
       for (const fn of animated) fn(t);
+      ambiente.update(t);
     },
   };
 }
@@ -199,6 +203,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     water.position.y = 0.04;
     water.scale.set(1, 1, 0.7 + rand() * 0.3);
     water.receiveShadow = true;
+    water.userData.agua = true; // vira água estilizada em mapa/agua.ts
     pond.add(water);
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2 + rand() * 0.3;
@@ -226,6 +231,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   for (const [cx, cz] of scatter(rand, 6, 18, taken)) {
     const fire = new THREE.Group();
     fire.position.set(cx, 0, cz);
+    fire.userData.fogueira = { y: 0.2, s: 1 }; // chama/brasas em mapa/ambiente.ts
     for (let i = 0; i < 4; i++) {
       const log = new THREE.Mesh(logGeo, woodMat);
       log.rotation.z = Math.PI / 2;
@@ -276,6 +282,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const mat = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.1, flatShading: true, transparent: true, opacity: 0.9 });
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
+    group.userData.cristal = c; // halo em mapa/ambiente.ts
     const n = 3 + Math.floor(rand() * 4);
     for (let i = 0; i < n; i++) {
       const cr = new THREE.Mesh(crystalGeo, mat);
