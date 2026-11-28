@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import {
   RARITY_INFO,
+  type HeroId,
   type DropState,
   type EnemyShotState,
   type EnemyState,
@@ -99,6 +100,7 @@ export class Game {
   private drops = new Map<number, Tracked<DropState>>();
   private enemyShots = new Map<number, Tracked<EnemyShotState>>();
   private shakeAmount = 0;
+  private dying: { model: Model; left: number }[] = []; // tocando animação de morte
 
   private camMode: CameraMode = loadCameraMode();
   private camYaw = 0; // 0 = olhando para "cima" do mapa
@@ -109,7 +111,10 @@ export class Game {
   private topZoom = 1;
   private topZoomTarget = 1;
 
-  constructor(container: HTMLElement) {
+  constructor(
+    container: HTMLElement,
+    private hero?: HeroId,
+  ) {
     const r = this.renderer;
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
@@ -141,7 +146,7 @@ export class Game {
     this.setupCameraControls(r.domElement);
     resize();
 
-    this.socket.on("connect", () => this.socket.emit("join", getPlayerName()));
+    this.socket.on("connect", () => this.socket.emit("join", getPlayerName(), this.hero));
     this.socket.on("welcome", (id) => {
       this.myId = id;
       this.lastInput = "";
@@ -158,7 +163,7 @@ export class Game {
     this.sync(
       this.players,
       s.players,
-      (p) => createPlayerModel(p.id === this.myId ? ME_COLOR : allyColor(p.id), p.name, p.id === this.myId),
+      (p) => createPlayerModel(p.id === this.myId ? ME_COLOR : allyColor(p.id), p.name, p.id === this.myId, p.hero),
       (tr, next) => {
         if (next.hp < tr.state.hp - 0.5) tr.model.flash();
         if (next.level > tr.state.level) this.effects.ring(tr.model.root.position, 0x7cf7ff);
@@ -183,7 +188,7 @@ export class Game {
     this.sync(
       this.enemies,
       s.enemies,
-      (e) => createEnemyModel(e.type, e.radius, e.elite),
+      (e) => createEnemyModel(e.type, e.radius, e.elite, e.boss),
       (tr, next) => {
         if (next.hp < tr.state.hp) {
           tr.model.flash();
@@ -299,9 +304,14 @@ export class Game {
     for (const [id, tr] of map) {
       if (seen.has(id)) continue;
       onRemove?.(tr);
-      this.scene.remove(tr.model.root);
-      tr.model.dispose();
       map.delete(id);
+      const linger = tr.model.die?.() ?? 0;
+      if (linger > 0 && this.dying.length < 60) {
+        this.dying.push({ model: tr.model, left: linger });
+      } else {
+        this.scene.remove(tr.model.root);
+        tr.model.dispose();
+      }
     }
   }
 
@@ -368,6 +378,17 @@ export class Game {
     const ahead = this.camMode === "costas" ? 12 : 0;
     this.stage.follow(this.camTarget.x + fx * ahead, this.camTarget.z + fz * ahead);
     this.stage.update(t);
+
+    // monstros morrendo: termina a animação, afunda no chão e some
+    this.dying = this.dying.filter((d) => {
+      d.left -= dt;
+      d.model.animate(t, dt, 0);
+      if (d.left < 0.3) d.model.root.position.y -= dt * 2;
+      if (d.left > 0) return true;
+      this.scene.remove(d.model.root);
+      d.model.dispose();
+      return false;
+    });
 
     this.effects.update(dt);
     this.hud.update(this.snapshot, this.myId);

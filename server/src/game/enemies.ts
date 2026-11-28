@@ -4,24 +4,84 @@ import { alivePlayers } from "./world";
 import { damagePlayer } from "./players";
 import type { Enemy, Player, World } from "./types";
 
-// Para criar um inimigo novo: adicione aqui, em pickType, e avise C — Fuzy (ele faz o modelo 3D pelo `type`)
+// Para criar um inimigo novo: adicione aqui e em SPAWN_TABLE, e avise C — Fuzy
+// (o modelo 3D vem de client/src/render/gltfModels.ts pelo `type`).
+// shooter: atira de longe e foge se você chegar perto. summon: chefe que invoca lacaios.
+type EnemyDef = {
+  hp: number;
+  speed: number;
+  damage: number;
+  xpValue: number;
+  radius: number;
+  shooter?: { kind: "esporo" | "pedra"; speed: number; damage: number; every: number };
+};
+
 export const ENEMY_TYPES = {
+  // começo
   slime: { hp: 10, speed: 60, damage: 10, xpValue: 1, radius: 14 },
-  morcego: { hp: 6, speed: 115, damage: 6, xpValue: 1, radius: 10 },
-  lobo: { hp: 14, speed: 150, damage: 9, xpValue: 2, radius: 13 },
-  cogumelo: { hp: 16, speed: 55, damage: 6, xpValue: 2, radius: 14 }, // atira esporos de longe
-  slime_grande: { hp: 45, speed: 45, damage: 16, xpValue: 4, radius: 24 }, // divide em 2 ao morrer
+  gosma: { hp: 14, speed: 52, damage: 10, xpValue: 1, radius: 15 },
+  cogumelinho: { hp: 12, speed: 70, damage: 8, xpValue: 1, radius: 13 },
+  rato: { hp: 6, speed: 125, damage: 6, xpValue: 1, radius: 11 },
+  vespa: { hp: 5, speed: 145, damage: 5, xpValue: 1, radius: 10 },
+  // meio
+  goblin: { hp: 14, speed: 150, damage: 9, xpValue: 2, radius: 13 },
+  aranha: { hp: 16, speed: 130, damage: 9, xpValue: 2, radius: 14 },
+  cogumelo: { hp: 16, speed: 55, damage: 6, xpValue: 2, radius: 14, shooter: { kind: "esporo", speed: 230, damage: 8, every: 2.4 } },
+  cobra: { hp: 18, speed: 100, damage: 10, xpValue: 2, radius: 13 },
+  esqueleto: { hp: 22, speed: 80, damage: 12, xpValue: 2, radius: 14 },
+  slime_grande: { hp: 45, speed: 45, damage: 16, xpValue: 4, radius: 24 }, // divide em 2 gosmas ao morrer
+  fantasma: { hp: 18, speed: 110, damage: 10, xpValue: 2, radius: 14 },
+  // final
+  esqueleto_guerreiro: { hp: 45, speed: 75, damage: 16, xpValue: 4, radius: 16 },
+  esqueleto_ladino: { hp: 30, speed: 140, damage: 12, xpValue: 3, radius: 14 },
+  esqueleto_mago: { hp: 28, speed: 60, damage: 8, xpValue: 4, radius: 14, shooter: { kind: "esporo", speed: 260, damage: 12, every: 2.2 } },
+  caveira: { hp: 20, speed: 170, damage: 12, xpValue: 3, radius: 13 },
+  diabrete: { hp: 35, speed: 150, damage: 14, xpValue: 4, radius: 15 },
+  orc: { hp: 70, speed: 60, damage: 20, xpValue: 5, radius: 20 },
   golem: { hp: 90, speed: 35, damage: 22, xpValue: 6, radius: 26 },
+  yeti: { hp: 110, speed: 55, damage: 24, xpValue: 7, radius: 24 },
+  dragaozinho: { hp: 60, speed: 70, damage: 14, xpValue: 6, radius: 18, shooter: { kind: "pedra", speed: 240, damage: 14, every: 3 } },
   // chefões
-  rei_slime: { hp: 1400, speed: 55, damage: 30, xpValue: 0, radius: 60 },
+  rei_cogumelo: { hp: 1400, speed: 55, damage: 30, xpValue: 0, radius: 60 },
   golem_ancestral: { hp: 2000, speed: 42, damage: 35, xpValue: 0, radius: 58 },
-} as const;
+  dragao_anciao: { hp: 2600, speed: 50, damage: 38, xpValue: 0, radius: 62 },
+  lorde_demonio: { hp: 3200, speed: 58, damage: 42, xpValue: 0, radius: 60 },
+} satisfies Record<string, EnemyDef>;
 
 export type EnemyType = keyof typeof ENEMY_TYPES;
+const def = (t: EnemyType): EnemyDef => ENEMY_TYPES[t];
 
-const BOSSES: { type: EnemyType; name: string }[] = [
-  { type: "rei_slime", name: "Rei Slime" },
+// quando cada monstro começa a aparecer (s), peso no sorteio e quando some (s) — assim a partida muda com o tempo
+const SPAWN_TABLE: { type: EnemyType; from: number; until?: number; weight: number }[] = [
+  { type: "slime", from: 0, until: 240, weight: 10 },
+  { type: "gosma", from: 0, until: 300, weight: 7 },
+  { type: "cogumelinho", from: 10, until: 300, weight: 6 },
+  { type: "rato", from: 15, until: 360, weight: 5 },
+  { type: "vespa", from: 25, until: 360, weight: 4 },
+  { type: "goblin", from: 45, weight: 5 },
+  { type: "aranha", from: 60, weight: 4 },
+  { type: "cogumelo", from: 60, weight: 3 },
+  { type: "cobra", from: 75, weight: 4 },
+  { type: "esqueleto", from: 90, weight: 5 },
+  { type: "slime_grande", from: 90, weight: 2 },
+  { type: "fantasma", from: 110, weight: 3 },
+  { type: "esqueleto_guerreiro", from: 150, weight: 3 },
+  { type: "golem", from: 150, weight: 1.5 },
+  { type: "esqueleto_ladino", from: 170, weight: 3 },
+  { type: "esqueleto_mago", from: 180, weight: 2 },
+  { type: "caveira", from: 200, weight: 3 },
+  { type: "orc", from: 220, weight: 2 },
+  { type: "diabrete", from: 240, weight: 3 },
+  { type: "yeti", from: 260, weight: 1.5 },
+  { type: "dragaozinho", from: 300, weight: 1.5 },
+];
+
+// summon: invoca lacaios em volta; senão solta um anel de pedras
+const BOSSES: { type: EnemyType; name: string; summon?: EnemyType }[] = [
+  { type: "rei_cogumelo", name: "Rei Cogumelo", summon: "cogumelinho" },
   { type: "golem_ancestral", name: "Golem Ancestral" },
+  { type: "dragao_anciao", name: "Dragão Ancião" },
+  { type: "lorde_demonio", name: "Lorde Demônio", summon: "diabrete" },
 ];
 const BOSS_INTERVAL = 180; // segundos entre chefões
 
@@ -34,7 +94,7 @@ const SLAM_WARNING = 1.0;
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 export function spawnEnemy(world: World, type: EnemyType, x: number, y: number, opts: { elite?: boolean; boss?: string; hpMult?: number } = {}) {
-  const t = ENEMY_TYPES[type];
+  const t = def(type);
   const timeScale = opts.boss ? 1 : 1 + world.elapsed / 90; // monstros comuns ficam mais fortes com o tempo
   let hp = t.hp * timeScale * (opts.hpMult ?? 1);
   let radius: number = t.radius;
@@ -67,21 +127,14 @@ export function spawnEnemy(world: World, type: EnemyType, x: number, y: number, 
   });
 }
 
-// quais monstros aparecem conforme o tempo passa
+// quais monstros aparecem conforme o tempo passa (ver SPAWN_TABLE)
 function pickType(t: number): EnemyType {
-  const table: [EnemyType, number][] = [
-    ["slime", 10],
-    ["morcego", t > 20 ? 4 : 0],
-    ["lobo", t > 45 ? 4 : 0],
-    ["cogumelo", t > 60 ? 3 : 0],
-    ["slime_grande", t > 90 ? 2 : 0],
-    ["golem", t > 150 ? 1.5 : 0],
-  ];
-  const total = table.reduce((s, [, w]) => s + w, 0);
+  const options = SPAWN_TABLE.filter((r) => t >= r.from && (r.until === undefined || t < r.until));
+  const total = options.reduce((s, r) => s + r.weight, 0);
   let roll = Math.random() * total;
-  for (const [type, w] of table) {
-    roll -= w;
-    if (roll <= 0) return type;
+  for (const r of options) {
+    roll -= r.weight;
+    if (roll <= 0) return r.type;
   }
   return "slime";
 }
@@ -180,13 +233,14 @@ export function updateEnemies(world: World, dt: number) {
     let speed = e.speed * (e.slowTimer > 0 ? 0.45 : 1);
     let dir = 1; // 1 = aproxima, -1 = foge
 
-    // comportamentos especiais
-    if (e.type === "cogumelo") {
+    // comportamentos especiais: atiradores mantêm distância e atiram
+    const shooter = def(e.type as EnemyType)?.shooter;
+    if (shooter && !e.boss) {
       if (dist < 200) dir = -1;
       else if (dist < 280) speed = 0;
       if (e.attackTimer <= 0 && dist < 450) {
-        shootAt(world, e, target.x, target.y, "esporo", 230, 8);
-        e.attackTimer = 2.4;
+        shootAt(world, e, target.x, target.y, shooter.kind, shooter.speed, shooter.damage * (e.elite ? 1.5 : 1));
+        e.attackTimer = shooter.every;
       }
     }
 
@@ -194,10 +248,11 @@ export function updateEnemies(world: World, dt: number) {
       updateSlam(world, e, alive, dt);
       if (e.slamPending >= 0) speed = 0; // parado se preparando
       if (e.attackTimer <= 0) {
-        if (e.type === "rei_slime") {
+        const summon = BOSSES.find((b) => b.type === e.type)?.summon;
+        if (summon) {
           for (let i = 0; i < 5; i++) {
             const a = (i / 5) * Math.PI * 2;
-            spawnEnemy(world, "slime", e.x + Math.cos(a) * (e.radius + 30), e.y + Math.sin(a) * (e.radius + 30));
+            spawnEnemy(world, summon, e.x + Math.cos(a) * (e.radius + 30), e.y + Math.sin(a) * (e.radius + 30));
           }
           e.attackTimer = 5;
         } else {

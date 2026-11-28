@@ -1,7 +1,7 @@
 // Dono: Amigo A (rede)
 // O servidor é AUTORITATIVO: toda a simulação roda aqui, o cliente só manda input e desenha.
 import type { Server } from "socket.io";
-import { SLOT_INFO, TICK_RATE, type ClientToServer, type EquipSlot, type InputState, type ServerToClient } from "../../shared/src/protocol";
+import { SLOT_INFO, TICK_RATE, type ClientToServer, type EquipSlot, type HeroId, type InputState, type ServerToClient } from "../../shared/src/protocol";
 import { createWorld, toSnapshot } from "./game/world";
 import { createPlayer, updatePlayers } from "./game/players";
 import { updateEnemies, updateEnemyShots, updateSpawns } from "./game/enemies";
@@ -21,8 +21,8 @@ export class Room {
     setInterval(() => this.tick(), 1000 / TICK_RATE);
   }
 
-  addPlayer(id: string, name: string) {
-    this.world.players.set(id, createPlayer(id, name));
+  addPlayer(id: string, name: string, hero?: HeroId) {
+    this.world.players.set(id, createPlayer(id, name, hero));
   }
 
   removePlayer(id: string) {
@@ -100,7 +100,7 @@ export class Room {
 
     const old = this.world.players;
     this.world = createWorld();
-    for (const p of old.values()) this.world.players.set(p.id, createPlayer(p.id, p.name));
+    for (const p of old.values()) this.world.players.set(p.id, createPlayer(p.id, p.name, p.hero));
     this.resetTimer = 0;
   }
 }

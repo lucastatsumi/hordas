@@ -1,5 +1,5 @@
 // Dono: A — Herculano (jogador, movimento, pulo e dash)
-import { PLAYER_RADIUS, ULT_MAX, WORLD, type Stats } from "../../../shared/src/protocol";
+import { DEFAULT_HERO, PLAYER_RADIUS, ULT_MAX, WORLD, type HeroId, type Stats } from "../../../shared/src/protocol";
 import type { Player, World } from "./types";
 
 export const BASE_STATS: Stats = {
@@ -24,10 +24,11 @@ const DASH_COOLDOWN = 2.2; // reduzido pela Recarga
 
 const ULT_PASSIVE_PER_SECOND = 0.8;
 
-export function createPlayer(id: string, name: string): Player {
+export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HERO): Player {
   return {
     id,
     name,
+    hero,
     x: WORLD.width / 2 + (Math.random() - 0.5) * 120,
     y: WORLD.height / 2 + (Math.random() - 0.5) * 120,
     z: 0,

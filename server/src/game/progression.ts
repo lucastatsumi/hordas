@@ -41,8 +41,8 @@ export function onEnemyKilled(world: World, e: Enemy) {
 
   dropGem(world, e.x, e.y, e.xpValue);
   if (e.type === "slime_grande") {
-    spawnEnemy(world, "slime", e.x - 15, e.y);
-    spawnEnemy(world, "slime", e.x + 15, e.y);
+    spawnEnemy(world, "gosma", e.x - 15, e.y);
+    spawnEnemy(world, "gosma", e.x + 15, e.y);
   }
   if (world.drops.length >= MAX_DROPS) return;
 

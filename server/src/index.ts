@@ -1,7 +1,7 @@
 // Dono: Amigo A (rede)
 import { createServer } from "node:http";
 import { Server } from "socket.io";
-import type { ClientToServer, ServerToClient } from "../../shared/src/protocol";
+import { isHeroId, type ClientToServer, type ServerToClient } from "../../shared/src/protocol";
 import { Room } from "./room";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -19,9 +19,9 @@ const io = new Server<ClientToServer, ServerToClient>(http, {
 const room = new Room(io);
 
 io.on("connection", (socket) => {
-  socket.on("join", (name) => {
+  socket.on("join", (name, hero) => {
     const safeName = String(name ?? "").trim().slice(0, 16) || "Jogador";
-    room.addPlayer(socket.id, safeName);
+    room.addPlayer(socket.id, safeName, isHeroId(hero) ? hero : undefined);
     socket.emit("welcome", socket.id);
     console.log(`+ ${safeName} entrou (${socket.id})`);
   });

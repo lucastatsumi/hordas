@@ -1,8 +1,10 @@
 // Dono: Amigo C (modelos 3D)
-// Modelos low-poly feitos em código. Trocar por modelos .glb de verdade = tarefa no TASKS.md.
-// Para um inimigo novo do Amigo B: crie uma função aqui e adicione no switch de createEnemyModel.
+// Modelos: primeiro tenta o .glb animado (gltfModels.ts); se não tiver, usa os modelos low-poly feitos em código abaixo.
+// Para um inimigo novo do Amigo B: adicione o arquivo em ENEMY_MODELS (gltfModels.ts).
 import * as THREE from "three";
+import type { HeroId } from "../../../shared/src/protocol";
 import { S } from "./stage";
+import { createGltfEnemyModel, createGltfPlayerModel } from "./gltfModels";
 
 export interface Model {
   root: THREE.Group;
@@ -11,6 +13,8 @@ export interface Model {
   flash(): void;
   dispose(): void;
   setSlowed?(slowed: boolean): void;
+  // animação de morte: retorna quantos segundos o modelo deve ficar na cena antes de sumir
+  die?(): number;
 }
 
 export interface PlayerModel extends Model {
@@ -110,7 +114,7 @@ export function glowSprite(color: number, size: number) {
   return s;
 }
 
-function blobShadow(r: number) {
+export function blobShadow(r: number) {
   const m = new THREE.Mesh(geo.blob, mats.shadow);
   m.position.y = 0.02;
   m.scale.setScalar(r);
@@ -156,7 +160,7 @@ function flasher(materials: THREE.MeshStandardMaterial[], hex = 0xffffff) {
 
 // ---------- jogador ----------
 
-function createLabel(name: string) {
+export function createLabel(name: string) {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 72;
@@ -191,7 +195,11 @@ function createLabel(name: string) {
   return { sprite, setHp, dispose: () => (tex.dispose(), mat.dispose()) };
 }
 
-export function createPlayerModel(color: number, name: string, isMe: boolean): PlayerModel {
+export function createPlayerModel(color: number, name: string, isMe: boolean, hero?: HeroId): PlayerModel {
+  if (hero) {
+    const gltf = createGltfPlayerModel(hero, color, name, isMe);
+    if (gltf) return gltf;
+  }
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -269,7 +277,9 @@ export function createPlayerModel(color: number, name: string, isMe: boolean): P
 
 // ---------- inimigos ----------
 
-export function createEnemyModel(type: string, radiusPx: number, elite = false): Model {
+export function createEnemyModel(type: string, radiusPx: number, elite = false, boss = false): Model {
+  const gltf = createGltfEnemyModel(type, radiusPx, elite, boss);
+  if (gltf) return gltf;
   const r = radiusPx * S * 1.2;
   let model: Model;
   switch (type) {
@@ -305,7 +315,7 @@ export function createEnemyModel(type: string, radiusPx: number, elite = false):
 }
 
 // elite: aura dourada + anel no chão
-function addEliteAura(model: Model, r: number) {
+export function addEliteAura(model: Model, r: number) {
   const glow = glowSprite(0xffd54f, r * 4.5);
   glow.position.y = r;
   const ring = new THREE.Mesh(geo.ring, mats.eliteRing);

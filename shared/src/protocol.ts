@@ -57,6 +57,27 @@ export const SPELL_INFO: Record<SpellId, { name: string; icon: string; desc: str
 
 // ---------- estado enviado ----------
 
+// ---------- heróis (visual; por enquanto todos têm os mesmos atributos) ----------
+
+export type HeroId =
+  | "cavaleiro" | "barbaro" | "maga" | "ladina" | "encapuzado"
+  | "aventureiro" | "aventureira" | "andarilha" | "rei" | "campones";
+
+export const HEROES: { id: HeroId; name: string; icon: string; desc: string }[] = [
+  { id: "cavaleiro", name: "Cavaleiro", icon: "🛡️", desc: "Armadura pesada e espada" },
+  { id: "barbaro", name: "Bárbaro", icon: "🪓", desc: "Força bruta das montanhas" },
+  { id: "maga", name: "Maga", icon: "🔮", desc: "Estudiosa das artes arcanas" },
+  { id: "ladina", name: "Ladina", icon: "🗡️", desc: "Rápida e silenciosa" },
+  { id: "encapuzado", name: "Encapuzado", icon: "🏹", desc: "Caçador das sombras" },
+  { id: "aventureiro", name: "Aventureiro", icon: "🧭", desc: "Explorador de terras distantes" },
+  { id: "aventureira", name: "Aventureira", icon: "🗺️", desc: "Sempre em busca de tesouros" },
+  { id: "andarilha", name: "Andarilha", icon: "🌙", desc: "Viajante misteriosa" },
+  { id: "rei", name: "Rei", icon: "👑", desc: "Defende o reino em pessoa" },
+  { id: "campones", name: "Camponês", icon: "🌾", desc: "Herói improvável da vila" },
+];
+export const DEFAULT_HERO: HeroId = "cavaleiro";
+export const isHeroId = (v: unknown): v is HeroId => HEROES.some((h) => h.id === v);
+
 // ---------- super magia ----------
 
 export const ULT_MAX = 100;
@@ -109,6 +130,7 @@ export interface ItemState {
 export interface PlayerState {
   id: string;
   name: string;
+  hero: HeroId;
   x: number;
   y: number;
   z: number; // altura do pulo (px)
@@ -214,7 +236,7 @@ export interface Snapshot {
 
 // Eventos que o CLIENTE manda para o SERVIDOR
 export interface ClientToServer {
-  join: (name: string) => void;
+  join: (name: string, hero?: HeroId) => void;
   input: (input: InputState) => void;
   equip: (itemId: number, slot?: EquipSlot) => void; // da mochila para o corpo (troca se ocupado)
   unequip: (slot: EquipSlot) => void; // do corpo para a mochila

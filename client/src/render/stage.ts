@@ -1,5 +1,6 @@
 // Dono: Amigo C (cenário 3D)
 import * as THREE from "three";
+import { VILLAGE, addCamp, addSceneryBorderRocks, addSceneryTrees, addVillage, hasScenery } from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
@@ -57,9 +58,15 @@ export function createStage(scene: THREE.Scene): Stage {
 
   const rand = rng(1337);
   addForest(scene, rand, pad);
-  addBorderRocks(scene, rand);
+  if (hasScenery()) addSceneryBorderRocks(scene, rand, W, H);
+  else addBorderRocks(scene, rand);
   addDecor(scene, rand);
   const animated = addProps(scene, rng(4242));
+  if (hasScenery()) {
+    // cenário medieval (.glb): acampamento no centro e vila fora do mapa
+    animated.push(...addCamp(scene, rng(77), W / 2, H / 2));
+    addVillage(scene, rng(99), W / 2);
+  }
 
   return {
     follow(x, z) {
@@ -282,7 +289,8 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const n = 2 + Math.floor(rand() * 4);
     for (let i = 0; i < n; i++) treePositions.push([cx + (rand() - 0.5) * 7, cz + (rand() - 0.5) * 7, 0.6 + rand() * 0.6]);
   }
-  addTrees(scene, rand, treePositions);
+  if (hasScenery()) addSceneryTrees(scene, rand, treePositions);
+  else addTrees(scene, rand, treePositions);
 
   // --- troncos caídos ---
   const trunkGeo = new THREE.CylinderGeometry(0.35, 0.4, 1, 8);
@@ -362,6 +370,8 @@ function addForest(scene: THREE.Scene, rand: () => number, pad: number) {
     const x = -pad + rand() * (W + pad * 2);
     const z = -pad + rand() * (H + pad * 2);
     if (x > -2 && x < W + 2 && z > -2 && z < H + 2) continue;
+    // espaço livre para a vila (fora do mapa, ao norte)
+    if (hasScenery() && x > W / 2 + VILLAGE.x0 - 5 && x < W / 2 + VILLAGE.x1 + 5 && z > VILLAGE.z0 && z < VILLAGE.z1 + 3) continue;
     positions.push([x, z, 0.8 + rand() * 0.9]);
   }
   addTrees(scene, rand, positions);

@@ -2,11 +2,12 @@
 // CONTRATO interno do servidor (A — Herculano + B — Leo).
 // Estado completo do mundo. Mudanças aqui: avise o outro dono antes.
 // =====================================================================
-import type { EquipSlot, FxEvent, InputState, ItemState, Notice, SpellId, Stats } from "../../../shared/src/protocol";
+import type { EquipSlot, FxEvent, HeroId, InputState, ItemState, Notice, SpellId, Stats } from "../../../shared/src/protocol";
 
 export interface Player {
   id: string;
   name: string;
+  hero: HeroId; // só visual (por enquanto)
   x: number;
   y: number;
   z: number; // altura do pulo

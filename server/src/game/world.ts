@@ -40,6 +40,7 @@ export function toSnapshot(world: World): Snapshot {
     players: players.map((p) => ({
       id: p.id,
       name: p.name,
+      hero: p.hero,
       x: r(p.x),
       y: r(p.y),
       z: r(p.z),
