@@ -1,0 +1,13 @@
+# Deploy no Render (https://render.com) — um serviço só: o servidor do jogo também entrega o cliente compilado.
+services:
+  - type: web
+    name: hordas-online
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

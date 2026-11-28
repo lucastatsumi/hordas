@@ -1,14 +1,50 @@
 // Dono: Amigo A (rede)
 import { createServer } from "node:http";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname, join, normalize, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Server } from "socket.io";
 import { isHeroId, type ClientToServer, type ServerToClient } from "../../shared/src/protocol";
 import { Room } from "./room";
 
 const PORT = Number(process.env.PORT ?? 3001);
 
-const http = createServer((_req, res) => {
-  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-  res.end("Servidor do Hordas Online rodando");
+// Em produção (Render) o servidor também entrega o jogo já compilado (client/dist, gerado por `npm run build`).
+const DIST = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../client/dist");
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".glb": "model/gltf-binary",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".md": "text/plain; charset=utf-8",
+};
+
+const http = createServer((req, res) => {
+  if (!existsSync(DIST)) {
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Servidor do Hordas Online rodando (cliente não compilado: rode npm run build)");
+    return;
+  }
+  const path = decodeURIComponent((req.url ?? "/").split("?")[0]);
+  let file = normalize(join(DIST, path));
+  if (!file.startsWith(DIST)) {
+    res.writeHead(403).end();
+    return;
+  }
+  if (!existsSync(file) || statSync(file).isDirectory()) file = join(DIST, "index.html");
+  const ext = extname(file);
+  res.writeHead(200, {
+    "Content-Type": TYPES[ext] ?? "application/octet-stream",
+    // arquivos com hash no nome (assets/) e modelos mudam pouco: guarda no cache do navegador
+    "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=86400",
+  });
+  res.end(readFileSync(file));
 });
 
 const io = new Server<ClientToServer, ServerToClient>(http, {
