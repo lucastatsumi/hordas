@@ -31,7 +31,25 @@ import { Hud } from "./ui/hud";
 
 const ME_COLOR = 0x4fc3f7;
 const ALLY_COLORS = [0xff8a65, 0xf06292, 0xffd54f, 0xba68c8, 0x81c784];
-const CAMERA_OFFSET = new THREE.Vector3(0, 15, 14);
+const CAMERA_OFFSET = new THREE.Vector3(0, 15, 14); // câmera de cima (modo "topo")
+
+// câmera em 3ª pessoa (modo "costas"): atrás do personagem, gira com o mouse (ou Q/E)
+type CameraMode = "topo" | "costas";
+const BACK_DISTANCE = 12;
+const BACK_HEIGHT = 1.4; // altura do ponto que a câmera segue (cabeça)
+const LOOK_AHEAD = 4; // olha um pouco à frente do personagem
+const PITCH_MIN = 0.12;
+const PITCH_MAX = 1.1;
+const MOUSE_SENS = 0.0025;
+const KEY_TURN_SPEED = 2.2; // rad/s com Q/E
+
+function loadCameraMode(): CameraMode {
+  try {
+    return localStorage.getItem("camera") === "costas" ? "costas" : "topo";
+  } catch {
+    return "topo";
+  }
+}
 
 interface Tracked<T, M extends Model = Model> {
   model: M;
@@ -77,6 +95,10 @@ export class Game {
   private enemyShots = new Map<number, Tracked<EnemyShotState>>();
   private shakeAmount = 0;
 
+  private camMode: CameraMode = loadCameraMode();
+  private camYaw = 0; // 0 = olhando para "cima" do mapa
+  private camPitch = 0.6;
+
   constructor(container: HTMLElement) {
     const r = this.renderer;
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -106,6 +128,7 @@ export class Game {
       this.camera.updateProjectionMatrix();
     };
     window.addEventListener("resize", resize);
+    this.setupCameraControls(r.domElement);
     resize();
 
     this.socket.on("connect", () => this.socket.emit("join", getPlayerName()));
@@ -306,15 +329,33 @@ export class Game {
       const p = me.model.root.position;
       this.camTarget.lerp(new THREE.Vector3(p.x, 0, p.z), 1 - Math.exp(-dt * 8)); // câmera não pula junto
     }
-    this.camera.position.copy(this.camTarget).add(CAMERA_OFFSET);
-    this.camera.lookAt(this.camTarget.x, 0.8, this.camTarget.z);
+    const fx = Math.sin(this.camYaw); // "frente" da câmera no chão (x, z)
+    const fz = -Math.cos(this.camYaw);
+    if (this.camMode === "costas") {
+      if (this.keys.isDown("KeyQ")) this.camYaw -= KEY_TURN_SPEED * dt;
+      if (this.keys.isDown("KeyE")) this.camYaw += KEY_TURN_SPEED * dt;
+      const p = me?.model.root.position;
+      const headY = BACK_HEIGHT + (p ? p.y * 0.5 : 0); // acompanha um pouco o pulo
+      const flat = Math.cos(this.camPitch) * BACK_DISTANCE;
+      this.camera.position.set(
+        this.camTarget.x - fx * flat,
+        headY + Math.sin(this.camPitch) * BACK_DISTANCE,
+        this.camTarget.z - fz * flat,
+      );
+      this.camera.lookAt(this.camTarget.x + fx * LOOK_AHEAD, headY, this.camTarget.z + fz * LOOK_AHEAD);
+    } else {
+      this.camera.position.copy(this.camTarget).add(CAMERA_OFFSET);
+      this.camera.lookAt(this.camTarget.x, 0.8, this.camTarget.z);
+    }
     if (this.shakeAmount > 0.01) {
       // tremida de câmera
       this.camera.position.x += (Math.random() - 0.5) * this.shakeAmount;
       this.camera.position.y += (Math.random() - 0.5) * this.shakeAmount;
       this.shakeAmount *= Math.exp(-dt * 9);
     }
-    this.stage.follow(this.camTarget.x, this.camTarget.z);
+    // sombras centradas onde a câmera olha (na 3ª pessoa, um pouco à frente)
+    const ahead = this.camMode === "costas" ? 12 : 0;
+    this.stage.follow(this.camTarget.x + fx * ahead, this.camTarget.z + fz * ahead);
     this.stage.update(t);
 
     this.effects.update(dt);
@@ -326,9 +367,46 @@ export class Game {
     this.shakeAmount = Math.min(1.5, Math.max(this.shakeAmount, amount));
   }
 
+  // ---------- câmera ----------
+
+  private setupCameraControls(canvas: HTMLCanvasElement) {
+    // na 3ª pessoa: clicar na tela trava o mouse (Esc solta) e mover o mouse gira a câmera
+    canvas.addEventListener("click", () => {
+      if (this.camMode === "costas" && document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock?.();
+      }
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (this.camMode !== "costas" || document.pointerLockElement !== canvas) return;
+      this.camYaw += e.movementX * MOUSE_SENS;
+      this.camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, this.camPitch + e.movementY * MOUSE_SENS));
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "KeyV" && !e.repeat) this.toggleCamera();
+    });
+  }
+
+  private toggleCamera() {
+    this.camMode = this.camMode === "topo" ? "costas" : "topo";
+    try {
+      localStorage.setItem("camera", this.camMode);
+    } catch {
+      // sem localStorage: só não lembra a escolha
+    }
+    if (this.camMode === "topo") {
+      this.camYaw = 0; // volta ao WASD de sempre
+      if (document.pointerLockElement) document.exitPointerLock();
+      this.hud.notice("🎥 Câmera de cima");
+    } else {
+      this.hud.notice("🎥 Câmera atrás: clique na tela e gire com o mouse (ou Q/E) · V volta");
+    }
+  }
+
   private sendInput() {
     if (!this.myId) return;
-    const input = this.keys.state();
+    // yaw arredondado (~1°) para não mandar mensagem a cada pixel de mouse
+    const yaw = this.camMode === "costas" ? Math.round(this.camYaw * 60) / 60 : 0;
+    const input = { ...this.keys.state(), yaw };
     const key = JSON.stringify(input);
     if (key !== this.lastInput) {
       this.lastInput = key;

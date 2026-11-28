@@ -41,6 +41,7 @@ export class Room {
       jump: !!input?.jump,
       dash: !!input?.dash,
       ult: !!input?.ult,
+      yaw: Number.isFinite(input?.yaw) ? Number(input.yaw) : 0,
     };
   }
 

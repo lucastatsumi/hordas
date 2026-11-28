@@ -17,6 +17,10 @@ export class Keyboard {
     window.addEventListener("blur", () => this.down.clear());
   }
 
+  isDown(code: string) {
+    return this.down.has(code);
+  }
+
   private any(...codes: string[]) {
     return codes.some((c) => this.down.has(c));
   }

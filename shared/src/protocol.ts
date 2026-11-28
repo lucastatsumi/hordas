@@ -70,6 +70,9 @@ export interface InputState {
   jump: boolean;
   dash: boolean;
   ult: boolean;
+  // ângulo da câmera em radianos (câmera em 3ª pessoa). 0 = W anda para cima no mapa.
+  // Opcional: sem ele o movimento é o de sempre.
+  yaw?: number;
 }
 
 // ---------- equipamentos ----------

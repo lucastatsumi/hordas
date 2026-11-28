@@ -96,7 +96,7 @@ export class Hud {
       <div class="center">Conectando...</div>
       <div class="toast"></div>
       <div class="vignette"></div>
-      <div class="hint">WASD andar · ESPAÇO pular · SHIFT dash · R super magia (quando a barra encher) · C status · I inventário</div>
+      <div class="hint">WASD andar · ESPAÇO pular · SHIFT dash · R super magia (quando a barra encher) · C status · I inventário · V câmera</div>
     `;
     parent.appendChild(this.el);
     setTimeout(() => this.q(".hint")?.remove(), 10000);
@@ -142,6 +142,7 @@ export class Hud {
 
   private toggleInventory(open = !this.invOpen) {
     this.invOpen = open;
+    if (open && document.pointerLockElement) document.exitPointerLock(); // solta o mouse para clicar nos itens
     this.selected = null;
     this.q(".inv").classList.toggle("open", open);
     this.q(".inv-toggle").classList.toggle("on", open);

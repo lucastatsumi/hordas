@@ -46,6 +46,12 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Protótipo de câmera em 3ª pessoa** (branch `feat/camera-3p`, em cima de `feat/inventario`, feito pelo Herculano/master com Claude). A tecla **V** alterna entre a câmera de cima (padrão) e a câmera atrás do personagem. A escolha fica salva no navegador. Na câmera atrás, **clicar na tela trava o mouse** (Esc solta) e o mouse gira a câmera; **Q/E** também giram. O **WASD passa a andar em relação à câmera**. O que mudou na área de cada um:
+  - **Contrato (`shared/src/protocol.ts`)**: `InputState` ganhou `yaw?: number`, o ângulo da câmera em radianos. É opcional, e 0 = movimento de sempre.
+  - **A — Herculano** (`server/src/room.ts`, `server/src/game/players.ts`): a `Room` valida o `yaw` (número finito, senão 0) e o movimento WASD é girado pelo `yaw` antes de andar. O dash usa a mesma direção.
+  - **C — Fuzy** (`client/src/game.ts`, `client/src/input.ts`, `client/src/ui/hud.ts`): modos de câmera `topo`/`costas` (constantes `BACK_DISTANCE`, `PITCH_MIN/MAX`, `MOUSE_SENS` no topo do `game.ts` para ajustar), o `yaw` vai junto no input (arredondado para não mandar mensagem a cada pixel), as sombras centralizam à frente na 3ª pessoa, `Keyboard.isDown(code)` é novo, abrir o inventário solta o mouse e a dica na tela mostra "V câmera".
+  - **Problemas conhecidos do protótipo**: monstros perto da câmera podem tampar a visão (falta deixá-los transparentes ou afastar a câmera ao bater em algo), e no celular não há como girar a câmera (só Q/E no teclado).
+
 - [x] **Inventário com slots de equipamento** (branch `feat/inventario`, feito pelo Herculano/master com Claude). O que mudou na área de cada um:
   - **Contrato (`shared/src/protocol.ts`)**: novos `ItemSlot`, `EquipSlot`, `EQUIP_SLOTS`, `SLOT_INFO` e `BAG_SIZE` (12). `ItemState` ganhou `id` e `slot`. `PlayerState.items` foi **trocado** por `equipment` (o que está equipado) + `bag` (mochila). Novas mensagens do cliente: `equip(itemId, slot?)`, `unequip(slot)`, `discard(itemId)`.
   - **A — Herculano** (`server/src/index.ts`, `server/src/room.ts`, `server/src/game/players.ts`, `server/src/game/world.ts`, `server/src/game/types.ts`): o socket recebe `equip`/`unequip`/`discard` e a `Room` valida (id numérico, slot existente) antes de chamar o gameplay. O `Player` trocou `items` por `equipment` + `bag`. O snapshot manda os dois.

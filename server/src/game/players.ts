@@ -50,7 +50,7 @@ export function createPlayer(id: string, name: string): Player {
     xp: 0,
     xpToNext: 3,
     alive: true,
-    input: { up: false, down: false, left: false, right: false, jump: false, dash: false, ult: false },
+    input: { up: false, down: false, left: false, right: false, jump: false, dash: false, ult: false, yaw: 0 },
     stats: { ...BASE_STATS },
     spells: { arcano: 1 },
     cooldowns: {},
@@ -92,9 +92,14 @@ export function updatePlayers(world: World, dt: number) {
     if (!p.alive) continue;
     p.invulnT -= dt;
 
-    // direção
-    let dx = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
-    let dy = (p.input.down ? 1 : 0) - (p.input.up ? 1 : 0);
+    // direção (WASD relativo à câmera: gira pelo yaw; yaw 0 = W para cima no mapa)
+    const ix = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
+    const iy = (p.input.down ? 1 : 0) - (p.input.up ? 1 : 0);
+    const yaw = p.input.yaw ?? 0;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    let dx = ix * cos - iy * sin;
+    let dy = ix * sin + iy * cos;
     const len = Math.hypot(dx, dy);
     if (len > 0) {
       dx /= len;
