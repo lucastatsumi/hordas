@@ -33,15 +33,20 @@ const ME_COLOR = 0x4fc3f7;
 const ALLY_COLORS = [0xff8a65, 0xf06292, 0xffd54f, 0xba68c8, 0x81c784];
 const CAMERA_OFFSET = new THREE.Vector3(0, 15, 14); // câmera de cima (modo "topo")
 
-// câmera em 3ª pessoa (modo "costas"): atrás do personagem, gira com o mouse (ou Q/E)
+// câmera em 3ª pessoa (modo "costas"): atrás do personagem, gira com o mouse
 type CameraMode = "topo" | "costas";
-const BACK_DISTANCE = 12;
+const BACK_DISTANCE = 12; // distância inicial (o scroll muda)
+const BACK_ZOOM_MIN = 4;
+const BACK_ZOOM_MAX = 24;
+const TOP_ZOOM_MIN = 0.5; // câmera de cima: multiplica CAMERA_OFFSET
+const TOP_ZOOM_MAX = 1.8;
+const ZOOM_SPEED = 0.0012; // por unidade de deltaY do scroll
+const ZOOM_SMOOTH = 10; // quanto maior, mais rápido chega no zoom pedido
 const BACK_HEIGHT = 1.4; // altura do ponto que a câmera segue (cabeça)
 const LOOK_AHEAD = 4; // olha um pouco à frente do personagem
 const PITCH_MIN = 0.12;
 const PITCH_MAX = 1.1;
 const MOUSE_SENS = 0.0025;
-const KEY_TURN_SPEED = 2.2; // rad/s com Q/E
 
 function loadCameraMode(): CameraMode {
   try {
@@ -98,6 +103,11 @@ export class Game {
   private camMode: CameraMode = loadCameraMode();
   private camYaw = 0; // 0 = olhando para "cima" do mapa
   private camPitch = 0.6;
+  // zoom progressivo: o scroll muda o "alvo" e a câmera vai suavemente até ele
+  private backZoom = BACK_DISTANCE;
+  private backZoomTarget = BACK_DISTANCE;
+  private topZoom = 1;
+  private topZoomTarget = 1;
 
   constructor(container: HTMLElement) {
     const r = this.renderer;
@@ -331,20 +341,21 @@ export class Game {
     }
     const fx = Math.sin(this.camYaw); // "frente" da câmera no chão (x, z)
     const fz = -Math.cos(this.camYaw);
+    const zk = 1 - Math.exp(-dt * ZOOM_SMOOTH);
+    this.backZoom += (this.backZoomTarget - this.backZoom) * zk;
+    this.topZoom += (this.topZoomTarget - this.topZoom) * zk;
     if (this.camMode === "costas") {
-      if (this.keys.isDown("KeyQ")) this.camYaw -= KEY_TURN_SPEED * dt;
-      if (this.keys.isDown("KeyE")) this.camYaw += KEY_TURN_SPEED * dt;
       const p = me?.model.root.position;
       const headY = BACK_HEIGHT + (p ? p.y * 0.5 : 0); // acompanha um pouco o pulo
-      const flat = Math.cos(this.camPitch) * BACK_DISTANCE;
+      const flat = Math.cos(this.camPitch) * this.backZoom;
       this.camera.position.set(
         this.camTarget.x - fx * flat,
-        headY + Math.sin(this.camPitch) * BACK_DISTANCE,
+        headY + Math.sin(this.camPitch) * this.backZoom,
         this.camTarget.z - fz * flat,
       );
       this.camera.lookAt(this.camTarget.x + fx * LOOK_AHEAD, headY, this.camTarget.z + fz * LOOK_AHEAD);
     } else {
-      this.camera.position.copy(this.camTarget).add(CAMERA_OFFSET);
+      this.camera.position.copy(this.camTarget).addScaledVector(CAMERA_OFFSET, this.topZoom);
       this.camera.lookAt(this.camTarget.x, 0.8, this.camTarget.z);
     }
     if (this.shakeAmount > 0.01) {
@@ -370,12 +381,28 @@ export class Game {
   // ---------- câmera ----------
 
   private setupCameraControls(canvas: HTMLCanvasElement) {
-    // na 3ª pessoa: clicar na tela trava o mouse (Esc solta) e mover o mouse gira a câmera
-    canvas.addEventListener("click", () => {
-      if (this.camMode === "costas" && document.pointerLockElement !== canvas) {
-        canvas.requestPointerLock?.();
-      }
+    this.canvas = canvas;
+    // na 3ª pessoa o mouse fica "preso" no jogo e girar o mouse gira a câmera.
+    // Esc solta o mouse; clicar na tela prende de novo.
+    canvas.addEventListener("click", () => this.lockMouse());
+    document.addEventListener("pointerlockchange", () => {
+      const locked = document.pointerLockElement === canvas;
+      if (!locked && this.camMode === "costas") this.hud.notice("🖱️ Clique na tela para voltar a girar a câmera com o mouse");
     });
+    // scroll = zoom progressivo (nos dois modos). Em cima de painel com rolagem, rola o painel.
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        if ((e.target as HTMLElement)?.closest?.(".inv, .panel")) return;
+        const f = Math.exp(e.deltaY * ZOOM_SPEED);
+        if (this.camMode === "costas") {
+          this.backZoomTarget = Math.min(BACK_ZOOM_MAX, Math.max(BACK_ZOOM_MIN, this.backZoomTarget * f));
+        } else {
+          this.topZoomTarget = Math.min(TOP_ZOOM_MAX, Math.max(TOP_ZOOM_MIN, this.topZoomTarget * f));
+        }
+      },
+      { passive: true },
+    );
     window.addEventListener("mousemove", (e) => {
       if (this.camMode !== "costas" || document.pointerLockElement !== canvas) return;
       this.camYaw += e.movementX * MOUSE_SENS;
@@ -384,6 +411,17 @@ export class Game {
     window.addEventListener("keydown", (e) => {
       if (e.code === "KeyV" && !e.repeat) this.toggleCamera();
     });
+  }
+
+  private canvas: HTMLCanvasElement | null = null;
+
+  private lockMouse() {
+    if (this.camMode !== "costas" || !this.canvas || document.pointerLockElement === this.canvas) return;
+    try {
+      void Promise.resolve(this.canvas.requestPointerLock?.()).catch(() => {});
+    } catch {
+      // navegador pode recusar sem um clique; aí o clique na tela resolve
+    }
   }
 
   private toggleCamera() {
@@ -398,7 +436,8 @@ export class Game {
       if (document.pointerLockElement) document.exitPointerLock();
       this.hud.notice("🎥 Câmera de cima");
     } else {
-      this.hud.notice("🎥 Câmera atrás: clique na tela e gire com o mouse (ou Q/E) · V volta");
+      this.lockMouse();
+      this.hud.notice("🎥 Câmera atrás: gire com o mouse · scroll = zoom · Esc solta o mouse · V volta");
     }
   }
 
