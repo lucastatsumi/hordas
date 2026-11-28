@@ -72,8 +72,33 @@ export interface InputState {
   ult: boolean;
 }
 
+// ---------- equipamentos ----------
+
+// tipo do item (onde ele pode ser equipado)
+export type ItemSlot = "arma" | "secundaria" | "cabeca" | "peito" | "luvas" | "botas" | "amuleto" | "anel";
+// lugares no corpo (anel tem 2)
+export type EquipSlot = Exclude<ItemSlot, "anel"> | "anel1" | "anel2";
+
+export const EQUIP_SLOTS: EquipSlot[] = ["arma", "secundaria", "cabeca", "peito", "luvas", "botas", "amuleto", "anel1", "anel2"];
+
+export const SLOT_INFO: Record<EquipSlot, { label: string; icon: string; accepts: ItemSlot }> = {
+  arma: { label: "Arma principal", icon: "🪄", accepts: "arma" },
+  secundaria: { label: "Arma secundária", icon: "🛡️", accepts: "secundaria" },
+  cabeca: { label: "Cabeça", icon: "🎩", accepts: "cabeca" },
+  peito: { label: "Peito", icon: "🧥", accepts: "peito" },
+  luvas: { label: "Luvas", icon: "🧤", accepts: "luvas" },
+  botas: { label: "Botas", icon: "👢", accepts: "botas" },
+  amuleto: { label: "Amuleto", icon: "📿", accepts: "amuleto" },
+  anel1: { label: "Anel 1", icon: "💍", accepts: "anel" },
+  anel2: { label: "Anel 2", icon: "💍", accepts: "anel" },
+};
+
+export const BAG_SIZE = 12;
+
 export interface ItemState {
+  id: number;
   name: string;
+  slot: ItemSlot;
   rarity: Rarity;
   bonuses: Partial<Stats>;
 }
@@ -92,7 +117,8 @@ export interface PlayerState {
   alive: boolean;
   stats: Stats;
   spells: Partial<Record<SpellId, number>>;
-  items: ItemState[];
+  equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado
+  bag: ItemState[]; // mochila (até BAG_SIZE)
   ult: number; // carga da super magia (0..ULT_MAX)
   ultActive: boolean;
   dashReady: number; // 0..1 (1 = pronto)
@@ -187,6 +213,9 @@ export interface Snapshot {
 export interface ClientToServer {
   join: (name: string) => void;
   input: (input: InputState) => void;
+  equip: (itemId: number, slot?: EquipSlot) => void; // da mochila para o corpo (troca se ocupado)
+  unequip: (slot: EquipSlot) => void; // do corpo para a mochila
+  discard: (itemId: number) => void; // joga fora um item da mochila
 }
 
 // Eventos que o SERVIDOR manda para o CLIENTE

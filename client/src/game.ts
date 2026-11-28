@@ -88,7 +88,15 @@ export class Game {
 
     this.stage = createStage(this.scene);
     this.effects = new Effects(this.scene);
-    this.hud = new Hud(container, (button, down) => (this.keys.virtual[button] = down));
+    this.hud = new Hud(
+      container,
+      (button, down) => (this.keys.virtual[button] = down),
+      (a) => {
+        if (a.kind === "equip") this.socket.emit("equip", a.itemId, a.slot);
+        else if (a.kind === "unequip") this.socket.emit("unequip", a.slot);
+        else this.socket.emit("discard", a.itemId);
+      },
+    );
 
     const resize = () => {
       r.setSize(window.innerWidth, window.innerHeight);

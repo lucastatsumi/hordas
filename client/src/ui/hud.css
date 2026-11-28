@@ -188,10 +188,15 @@
   opacity: 0.6;
   font-size: 13px;
 }
-.panel-toggle {
+.toggles {
   position: absolute;
   bottom: 16px;
   left: 16px;
+  display: flex;
+  gap: 8px;
+}
+.panel-toggle,
+.inv-toggle {
   pointer-events: auto;
   font-family: inherit;
   font-size: 15px;
@@ -427,4 +432,152 @@
   text-align: center;
   font-size: 16px;
   opacity: 0.85;
+}
+
+/* ---------- inventário (tecla I) ---------- */
+/* painel lateral: o jogo NÃO pausa (é online), então fica semitransparente */
+.inv {
+  position: absolute;
+  top: 66px;
+  right: 16px;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  background: rgba(20, 16, 44, 0.86);
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  pointer-events: auto;
+  display: none;
+  scrollbar-width: thin;
+  z-index: 5;
+}
+.inv.open {
+  display: block;
+}
+.inv-close {
+  float: right;
+  font-family: inherit;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  border: 0;
+  border-radius: 6px;
+  padding: 0 7px;
+  cursor: pointer;
+}
+.inv-toggle.on {
+  border-color: #ffe066;
+}
+.inv-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.inv-slot {
+  --c: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.3);
+  border: 2px solid var(--c);
+  border-radius: 8px;
+  padding: 5px 7px;
+  cursor: pointer;
+}
+.inv-slot:not(.full) {
+  opacity: 0.6;
+  border-style: dashed;
+}
+.inv-slot.full .lbl {
+  color: var(--c);
+}
+.inv-slot .ico {
+  font-size: 20px;
+}
+.inv-slot .lbl {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inv-slot .lbl small {
+  font-family: system-ui, sans-serif;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.6);
+  text-shadow: none;
+}
+.inv-bag-title {
+  margin-top: 12px;
+}
+.inv-bag {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+.inv-cell {
+  --c: rgba(255, 255, 255, 0.12);
+  aspect-ratio: 1;
+  min-width: 0;
+  font-size: 20px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 2px solid var(--c);
+  border-radius: 8px;
+  padding: 0;
+}
+.inv-cell.full {
+  cursor: pointer;
+  background: color-mix(in srgb, var(--c) 18%, rgba(0, 0, 0, 0.3));
+}
+.inv-slot.sel,
+.inv-cell.sel {
+  outline: 2px solid #ffe066;
+  outline-offset: 1px;
+}
+.inv-detail {
+  margin-top: 12px;
+  min-height: 40px;
+}
+.cmp {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 4px 0 6px;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  text-shadow: none;
+}
+.cmp small {
+  opacity: 0.6;
+}
+.cmp .up {
+  color: #5be37a;
+}
+.cmp .down {
+  color: #ff6b6b;
+}
+.inv-actions {
+  display: flex;
+  gap: 8px;
+}
+.inv-actions button {
+  flex: 1;
+  font-family: inherit;
+  font-size: 14px;
+  color: #fff;
+  background: #3a6df0;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px;
+  cursor: pointer;
+}
+.inv-actions button.danger {
+  background: #8a2b3a;
 }

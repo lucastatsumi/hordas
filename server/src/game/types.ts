@@ -2,7 +2,7 @@
 // CONTRATO interno do servidor (A — Herculano + B — Leo).
 // Estado completo do mundo. Mudanças aqui: avise o outro dono antes.
 // =====================================================================
-import type { FxEvent, InputState, ItemState, Notice, SpellId, Stats } from "../../../shared/src/protocol";
+import type { EquipSlot, FxEvent, InputState, ItemState, Notice, SpellId, Stats } from "../../../shared/src/protocol";
 
 export interface Player {
   id: string;
@@ -33,7 +33,8 @@ export interface Player {
   stats: Stats;
   spells: Partial<Record<SpellId, number>>; // magia -> nível
   cooldowns: Partial<Record<SpellId, number>>;
-  items: ItemState[];
+  equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado (soma nos stats)
+  bag: ItemState[]; // mochila: não soma nos stats
   orbAngle: number;
 }
 

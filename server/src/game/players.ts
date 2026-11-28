@@ -54,7 +54,8 @@ export function createPlayer(id: string, name: string): Player {
     stats: { ...BASE_STATS },
     spells: { arcano: 1 },
     cooldowns: {},
-    items: [],
+    equipment: {},
+    bag: [],
     orbAngle: 0,
   };
 }

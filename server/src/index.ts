@@ -27,6 +27,9 @@ io.on("connection", (socket) => {
   });
 
   socket.on("input", (input) => room.setInput(socket.id, input));
+  socket.on("equip", (itemId, slot) => room.equip(socket.id, itemId, slot));
+  socket.on("unequip", (slot) => room.unequip(socket.id, slot));
+  socket.on("discard", (itemId) => room.discard(socket.id, itemId));
 
   socket.on("disconnect", () => {
     room.removePlayer(socket.id);
