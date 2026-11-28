@@ -7,6 +7,7 @@ import { instantiateStatic } from "./assets";
 import { itemModelPath } from "./icons";
 import { S } from "./stage";
 import { createGltfEnemyModel, createGltfPlayerModel } from "./gltfModels";
+import { marcarBrilho } from "../mapa/posProcesso";
 
 export interface Model {
   root: THREE.Group;
@@ -92,6 +93,8 @@ const mats = {
   rock: new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.9, flatShading: true }),
   spore: new THREE.MeshBasicMaterial({ color: 0xc6ff00 }),
 };
+// brilham com o bloom (client/src/mapa/posProcesso.ts)
+marcarBrilho([mats.gem, mats.bullet, mats.fire, mats.arcane, mats.orb, mats.spore, mats.yellowEye, mats.redEye]);
 
 const glowTex = (() => {
   const c = document.createElement("canvas");

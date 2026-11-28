@@ -6,7 +6,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 ## Fazendo
 
 - [ ] Mapa no jogo: minimapa no HUD + mapa grande (M) — @Fuzy / Claude — branch: feat/minimapa
-- [ ] Mapa: iluminação, céu, neblina e pós-processamento (bloom/vinheta, desligável na qualidade) — @Fuzy / Claude — branch: feat/mapa-luz
 
 ## A fazer
 
@@ -47,6 +46,9 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Mapa: iluminação, céu e pós-processamento** — @Fuzy / Claude — branch: feat/mapa-luz
+  - Novo `client/src/mapa/`: `luz.ts` (céu em gradiente com sol, neblina da cor do horizonte, hemisférica + sol com sombra estável), `posProcesso.ts` (bloom suave + vinheta + ACES) e `qualidade.ts` (`?qualidade=baixa` ou **F8**; "baixa" desliga bloom/vinheta, sombra 1024, sem retina).
+  - `stage.ts` e `game.ts` só chamam os módulos; `models.ts`/`effects.ts` marcam com `marcarBrilho` os materiais que brilham no bloom (gema, tiros, fogo, magias, olhos).
 - [x] **Espada em chamas do Cavaleiro** — @Herculano (master) / Claude — branch: feat/espada-de-fogo
   - **C (cliente):** `client/src/render/gltfModels.ts` — `flamingSword()`: a lâmina `1H_Sword` ganha material próprio avermelhado e brilhante, um brilho em volta e labaredas (sprites) que nascem na lâmina e sobem. Só visual; nada muda em A e B.
 - [x] **Deploy no Render** — @Herculano (master) / Claude — branch: feat/deploy-render

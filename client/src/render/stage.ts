@@ -12,13 +12,12 @@ import {
   hasScenery,
 } from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
+import { criarAtmosfera } from "../mapa/luz";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
 export const S = 1 / 20;
 export const W = WORLD.width * S;
 export const H = WORLD.height * S;
-
-const SKY = 0xa8d8f0;
 
 // Gerador aleatório com semente: todos os jogadores veem o MESMO cenário
 export function rng(seed: number) {
@@ -36,23 +35,8 @@ export interface Stage {
 }
 
 export function createStage(scene: THREE.Scene): Stage {
-  scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 38, 80);
-
-  scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x4d6b35, 1.2));
-  const sun = new THREE.DirectionalLight(0xfff0d0, 2.4);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const cam = sun.shadow.camera;
-  cam.left = -32;
-  cam.right = 32;
-  cam.top = 32;
-  cam.bottom = -32;
-  cam.near = 1;
-  cam.far = 140;
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target);
+  // céu, neblina, sol e sombras: client/src/mapa/luz.ts
+  const atmosfera = criarAtmosfera(scene);
 
   const pad = 60;
   const tex = makeGroundTexture();
@@ -81,8 +65,7 @@ export function createStage(scene: THREE.Scene): Stage {
 
   return {
     follow(x, z) {
-      sun.position.set(x + 22, 45, z + 18);
-      sun.target.position.set(x, 0, z);
+      atmosfera.follow(x, z);
     },
     update(t) {
       for (const fn of animated) fn(t);
