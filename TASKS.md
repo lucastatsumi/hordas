@@ -6,6 +6,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 ## Fazendo
 
 - [ ] Mapa no jogo: minimapa no HUD + mapa grande (M) — @Fuzy / Claude — branch: feat/minimapa
+- [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 
 ## A fazer
 
