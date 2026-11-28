@@ -1,0 +1,100 @@
+// Dono: C — Fuzy (visual)
+// Pós-processamento leve: bloom suave (magias, gemas, fogo, sol) + vinheta discreta + ACES.
+// Na qualidade "baixa" desenha direto na tela, sem nada disso.
+import * as THREE from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { aoMudarQualidade, QUALIDADE, type Qualidade } from "./qualidade";
+
+const BLOOM = { forca: 0.36, raio: 0.45, limiar: 0.95 };
+
+// vinheta: escurece um pouco as bordas (em espaço linear, antes do tone mapping)
+const VinhetaShader = {
+  uniforms: { tDiffuse: { value: null }, forca: { value: 0.28 } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float forca;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec2 d = vUv - 0.5;
+      float v = 1.0 - forca * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+      gl_FragColor = vec4(c.rgb * v, c.a);
+    }`,
+};
+
+// materiais que devem brilhar (o bloom só pega o que passa de ~1.0 de luz)
+const brilhantes: { mat: THREE.Material; cor?: THREE.Color; emissivo?: number; k: number }[] = [];
+
+function aplicarBrilho(ligado: boolean) {
+  for (const b of brilhantes) {
+    const k = ligado ? b.k : 1;
+    if (b.cor && "color" in b.mat) (b.mat.color as THREE.Color).copy(b.cor).multiplyScalar(k);
+    if (b.emissivo !== undefined && b.mat instanceof THREE.MeshStandardMaterial) b.mat.emissiveIntensity = b.emissivo * k;
+  }
+}
+
+/**
+ * Marca materiais que devem brilhar com o bloom (magias, gemas, fogo...).
+ * Com bloom ligado a cor (ou o emissivo) é multiplicada por `k`; desligado, volta ao original.
+ */
+export function marcarBrilho(mats: THREE.Material[], k = 2.5) {
+  for (const mat of mats) {
+    if (mat instanceof THREE.MeshStandardMaterial) brilhantes.push({ mat, emissivo: mat.emissiveIntensity, k });
+    else if ("color" in mat && mat.color instanceof THREE.Color) brilhantes.push({ mat, cor: mat.color.clone(), k });
+  }
+  aplicarBrilho(QUALIDADE === "alta");
+}
+
+export interface PosProcesso {
+  render(): void;
+  setSize(w: number, h: number): void;
+}
+
+export function criarPosProcesso(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): PosProcesso {
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  // alvo em HDR (meia precisão) com MSAA: o antisserrilhado do canvas não vale dentro do pós
+  const alvo = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const composer = new EffectComposer(renderer, alvo);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM.forca, BLOOM.raio, BLOOM.limiar);
+  composer.addPass(bloom);
+  composer.addPass(new ShaderPass(VinhetaShader));
+  composer.addPass(new OutputPass()); // ACES + sRGB
+
+  let qual: Qualidade = QUALIDADE;
+  const ajustar = () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setPixelRatio(qual === "alta" ? Math.min(window.devicePixelRatio, 2) : Math.min(window.devicePixelRatio, 1));
+    renderer.setSize(w, h);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(w, h); // o bloom já trabalha em meia resolução
+  };
+  aoMudarQualidade((q) => {
+    qual = q;
+    aplicarBrilho(q === "alta");
+    ajustar();
+  });
+
+  return {
+    render() {
+      if (qual === "alta") composer.render();
+      else renderer.render(scene, camera);
+    },
+    setSize() {
+      ajustar();
+    },
+  };
+}

@@ -30,6 +30,7 @@ import {
   type PlayerModel,
 } from "./render/models";
 import { Effects } from "./render/effects";
+import { criarPosProcesso, type PosProcesso } from "./mapa/posProcesso";
 import { Hud } from "./ui/hud";
 
 const ME_COLOR = 0x4fc3f7;
@@ -86,6 +87,7 @@ export class Game {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(45, 1, 0.1, 250);
   private stage: Stage;
+  private pos: PosProcesso;
   private effects: Effects;
   private hud: Hud;
   private keys = new Keyboard();
@@ -122,12 +124,9 @@ export class Game {
     private hero?: HeroId,
   ) {
     const r = this.renderer;
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
     container.appendChild(r.domElement);
+    // luz/cor/sombras/bloom/vinheta e qualidade: client/src/mapa/posProcesso.ts
+    this.pos = criarPosProcesso(r, this.scene, this.camera);
 
     this.stage = createStage(this.scene);
     this.effects = new Effects(this.scene);
@@ -142,7 +141,7 @@ export class Game {
     );
 
     const resize = () => {
-      r.setSize(window.innerWidth, window.innerHeight);
+      this.pos.setSize(window.innerWidth, window.innerHeight);
       this.camera.aspect = window.innerWidth / window.innerHeight;
       // em tela de celular (em pé) afasta a câmera para ver mais
       this.camera.fov = this.camera.aspect < 1 ? 60 : 45;
@@ -445,7 +444,7 @@ export class Game {
     const nearChest =
       meState?.alive && (this.snapshot?.chests ?? []).some((c) => !c.open && Math.hypot(c.x - meState.x, c.y - meState.y) < 75);
     this.hud.prompt(nearChest ? "F · abrir baú" : null);
-    this.renderer.render(this.scene, this.camera);
+    this.pos.render();
   }
 
   private shake(amount: number) {
