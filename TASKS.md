@@ -5,6 +5,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
+- [ ] Modelos medievais .glb (CC0): 10 heróis com tela de escolha, 21 monstros + 4 chefes com animação, cenário 🤝 — @Herculano (master) / Claude — branch: feat/modelos-medievais (em cima de feat/camera-3p) — mexe em A, B e C
 - [ ] Protótipo de câmera em 3ª pessoa (tecla V alterna com a câmera de cima; andar em relação à câmera) 🤝 — @Herculano (master) / Claude — branch: feat/camera-3p (em cima de feat/inventario) — mexe em A e C
 - [ ] Inventário com slots de equipamento (arma principal, secundária, cabeça, peito, luvas, botas, amuleto, 2 anéis) + mochila + menu (tecla I) 🤝 — @Herculano (master) / Claude — branch: feat/inventario — mexe em A, B e C
 
