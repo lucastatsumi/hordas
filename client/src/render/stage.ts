@@ -12,6 +12,7 @@ import {
   hasScenery,
 } from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
+import { createTerrain, terrainHeight } from "../mapa/terreno";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
 export const S = 1 / 20;
@@ -55,16 +56,7 @@ export function createStage(scene: THREE.Scene): Stage {
   scene.add(sun, sun.target);
 
   const pad = 60;
-  const tex = makeGroundTexture();
-  tex.repeat.set((W + pad * 2) / 6, (H + pad * 2) / 6);
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(W + pad * 2, H + pad * 2),
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(W / 2, 0, H / 2);
-  ground.receiveShadow = true;
-  scene.add(ground);
+  createTerrain(scene, pad); // chão com grama, trilhas e morros (client/src/mapa/terreno.ts)
 
   const rand = rng(1337);
   addForest(scene, rand, pad);
@@ -121,28 +113,9 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   const mossyMat = new THREE.MeshStandardMaterial({ color: 0x8f9a7a, roughness: 1, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x6d4c2f, roughness: 0.9, flatShading: true });
 
-  // --- trilhas de terra ---
-  const dirtMat = new THREE.MeshStandardMaterial({
-    color: 0x9c7b4f,
-    roughness: 1,
-    transparent: true,
-    opacity: 0.32,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  });
-  const dirtGeo = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
-  for (let i = 0; i < 70; i++) {
-    // manchas em sequência formando caminhos do centro pra fora
-    const angle = (Math.floor(i / 10) / 7) * Math.PI * 2 + 0.4;
-    const d = 6 + (i % 10) * 6.5 + rand() * 2;
-    const patch = new THREE.Mesh(dirtGeo, dirtMat);
-    patch.position.set(W / 2 + Math.cos(angle) * d + (rand() - 0.5) * 3, 0.015, H / 2 + Math.sin(angle) * d + (rand() - 0.5) * 3);
-    patch.scale.set(1.3 + rand() * 0.8, 1, 1 + rand() * 0.6);
-    patch.rotation.y = rand() * 3;
-    patch.receiveShadow = true;
-    scene.add(patch);
-  }
+  // (as trilhas de terra agora são pintadas no próprio terreno: client/src/mapa/terreno.ts)
+  // gasta os mesmos números sorteados das manchas antigas, para o resto do cenário ficar no mesmo lugar
+  for (let i = 0; i < 70 * 6; i++) rand();
 
   // --- ruínas: pilares (alguns quebrados/caídos) em volta de um piso de pedra ---
   const pillarGeo = new THREE.CylinderGeometry(0.55, 0.65, 1, 8).translate(0, 0.5, 0);
@@ -367,24 +340,6 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   return animated;
 }
 
-function makeGroundTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#6aab4f";
-  g.fillRect(0, 0, 256, 256);
-  const r = rng(7);
-  for (let i = 0; i < 2600; i++) {
-    g.fillStyle = r() < 0.5 ? `rgba(70,135,55,${0.3 + r() * 0.4})` : `rgba(150,200,95,${0.2 + r() * 0.3})`;
-    g.fillRect(r() * 256, r() * 256, 2 + r() * 4, 2 + r() * 4);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
 // Floresta fechada em volta da arena
 function addForest(scene: THREE.Scene, rand: () => number, pad: number) {
   const positions: [number, number, number][] = [];
@@ -412,7 +367,7 @@ function addTrees(scene: THREE.Scene, rand: () => number, positions: [number, nu
   const color = new THREE.Color();
   positions.forEach(([x, z, s], i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI * 2);
-    m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s, s));
+    m.compose(new THREE.Vector3(x, terrainHeight(x, z) - 0.1, z), q, new THREE.Vector3(s, s, s));
     trunks.setMatrixAt(i, m);
     leaves1.setMatrixAt(i, m);
     leaves2.setMatrixAt(i, m);
