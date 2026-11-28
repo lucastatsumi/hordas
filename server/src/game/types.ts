@@ -27,6 +27,8 @@ export interface Player {
   qMax: number;
   qHeld: boolean;
   qPress: boolean; // apertou Q desde o último tick (não perde toque rápido)
+  interactPress: boolean; // apertou F (abrir baú)
+  respawnT: number; // caído: segundos até renascer no acampamento
   ePress: boolean;
   eCd: number;
   eMax: number;
@@ -58,7 +60,7 @@ export interface Enemy {
   hp: number;
   maxHp: number;
   speed: number;
-  damage: number; // dano por segundo de contato
+  damage: number; // dano do ataque (cada golpe)
   xpValue: number;
   radius: number;
   slowTimer: number;
@@ -68,6 +70,38 @@ export interface Enemy {
   attackTimer: number;
   slamTimer: number;
   slamPending: number; // < 0 = nenhum; senão segundos até a pancada
+  // IA do RPG (enemies.ts)
+  campId: number; // acampamento de onde veio (-1 = invocado, sem casa)
+  homeX: number;
+  homeY: number;
+  state: "idle" | "chase" | "windup" | "charge" | "recover" | "return";
+  stateT: number; // segundos no estado atual (ou até mudar)
+  targetId: string | null;
+  aimX: number; // direção do ataque (ou ponto de passeio quando parado)
+  aimY: number;
+  hitDone: boolean; // investida já acertou alguém
+}
+
+// grupo de monstros parado num lugar do mapa; renasce depois de limpo
+export interface Camp {
+  id: number;
+  x: number;
+  y: number;
+  zone: number;
+  members: string[];
+  elite: boolean; // o primeiro é um líder elite
+  boss: string | null; // covil de chefe (tipo do chefe)
+  alive: number[]; // ids dos monstros vivos
+  respawnAt: number; // 0 = não está esperando
+}
+
+export interface Chest {
+  id: number;
+  x: number;
+  y: number;
+  tier: 1 | 2 | 3;
+  open: boolean;
+  respawnAt: number;
 }
 
 export interface EnemyShot {
@@ -117,6 +151,8 @@ export interface World {
   projectiles: Projectile[];
   gems: Gem[];
   drops: Drop[];
+  camps: Camp[];
+  chests: Chest[];
   fx: FxEvent[];
   notices: Notice[];
   elapsed: number;

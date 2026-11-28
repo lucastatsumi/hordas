@@ -7,15 +7,14 @@ import { createPlayer, updatePlayers } from "./game/players";
 import { updateEnemies, updateEnemyShots, updateSpawns } from "./game/enemies";
 import { updateProjectiles, updateSpells } from "./game/spells";
 import { updatePickups } from "./game/progression";
+import { updateChests } from "./game/chests";
 import { discardItem, equipItem, unequipItem } from "./game/items";
 import type { World } from "./game/types";
 
-const ROUND_RESET_SECONDS = 5;
 
 export class Room {
   private world: World = createWorld();
   private lastTick = performance.now();
-  private resetTimer = 0;
 
   constructor(private io: Server<ClientToServer, ServerToClient>) {
     setInterval(() => this.tick(), 1000 / TICK_RATE);
@@ -36,6 +35,7 @@ export class Room {
     // guarda o toque de Q/E: se apertar e soltar entre dois ticks, ainda conta
     if (input?.q) player.qPress = true;
     if (input?.e) player.ePress = true;
+    if (input?.interact) player.interactPress = true;
     player.input = {
       up: !!input?.up,
       down: !!input?.down,
@@ -48,6 +48,7 @@ export class Room {
       q: !!input?.q,
       e: !!input?.e,
       aim: Number.isFinite(input?.aim) ? Number(input.aim) : undefined,
+      interact: !!input?.interact,
     };
   }
 
@@ -87,28 +88,14 @@ export class Room {
     updateSpells(w, dt);
     updateProjectiles(w, dt);
     updatePickups(w, dt);
-    this.checkRoundOver(dt);
+    updateChests(w);
 
     this.io.emit("snapshot", toSnapshot(this.world));
     this.world.fx = [];
     this.world.notices = [];
   }
 
-  // Todos morreram -> espera alguns segundos e recomeça a rodada com os mesmos jogadores
-  private checkRoundOver(dt: number) {
-    const anyAlive = [...this.world.players.values()].some((p) => p.alive);
-    if (anyAlive) {
-      this.resetTimer = 0;
-      return;
-    }
-    this.resetTimer += dt;
-    if (this.resetTimer < ROUND_RESET_SECONDS) return;
-
-    const old = this.world.players;
-    this.world = createWorld();
-    for (const p of old.values()) this.world.players.set(p.id, createPlayer(p.id, p.name, p.hero));
-    this.resetTimer = 0;
-  }
+  // RPG: não existe mais "fim de rodada" — quem cai renasce no acampamento (players.ts).
 }
 
 const isSlot = (s: unknown): s is EquipSlot => typeof s === "string" && Object.hasOwn(SLOT_INFO, s);

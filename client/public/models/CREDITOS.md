@@ -13,11 +13,6 @@ Mesmo assim, deixamos registrado de onde vieram. Foram otimizados (animações n
 | `characters/kk_mage.glb` | Mage | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | `characters/kk_rogue.glb` | Rogue | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | `characters/kk_rogue_hooded.glb` | Rogue_Hooded | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
-| `characters/adventurer_man.glb` | Adventurer | Quaternius | CC0 1.0 | https://poly.pizza/m/5EGWBMpuXq |
-| `characters/adventurer_woman.glb` | Adventurer (Women Pack) | Quaternius | CC0 1.0 | https://poly.pizza/bundle/Ultimate-Modular-Women-Pack-aCBDXDdTNN |
-| `characters/hooded_adventurer.glb` | Hooded Adventurer | Quaternius | CC0 1.0 | https://poly.pizza/m/y9KWOVG21R |
-| `characters/king.glb` | King | Quaternius | CC0 1.0 | https://poly.pizza/m/I1gTjmuK2m |
-| `characters/farmer.glb` | Farmer | Quaternius | CC0 1.0 | https://poly.pizza/m/7pn3R6hPvE |
 | `monsters/pink_slime.glb` | Pink Slime | Quaternius | CC0 1.0 | https://poly.pizza/m/AyP8sQmDLh |
 | `monsters/green_blob.glb` | Green Blob | Quaternius | CC0 1.0 | https://poly.pizza/m/y4kJh8EeYS |
 | `monsters/rat.glb` | Rat | Quaternius | CC0 1.0 | https://poly.pizza/m/iltq5bVNaV |
@@ -119,3 +114,7 @@ Mesmo assim, deixamos registrado de onde vieram. Foram otimizados (animações n
 | `items/armor_golden.glb` | Armor Golden | Quaternius | CC0 1.0 | https://poly.pizza/m/65ltdmlBcy |
 | `items/crown.glb` | Crown | Quaternius | CC0 1.0 | https://poly.pizza/m/i0PZVuVlYv |
 | `items/hammer.glb` | Doublesided Hammer | Quaternius | CC0 1.0 | https://poly.pizza/m/UIXvQ73DS1 |
+| `props/chest.glb` | chest | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |
+| `props/chest_gold.glb` | chest_gold | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |
+| `props/coin_stack_small.glb` | coin_stack_small | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |
+| `props/torch_lit.glb` | torch_lit | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |

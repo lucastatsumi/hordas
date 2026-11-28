@@ -40,6 +40,7 @@ export class Keyboard {
       ult: this.any("KeyR") || this.virtual.ult,
       q: this.any("KeyQ") || this.virtual.q,
       e: this.any("KeyE") || this.virtual.e,
+      interact: this.any("KeyF"),
     };
   }
 }

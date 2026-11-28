@@ -153,3 +153,30 @@ export function addSceneryRockClusters(scene: THREE.Scene, rand: () => number, c
   ["flower_group", "flower_group_2"].forEach((n, i) => addInstanced(scene, f(n), flowers[i], 0.6, false));
   addInstanced(scene, f("mushroom"), mushrooms, 0.7);
 }
+
+// covis dos chefes nos 4 cantos (mesmas posições do servidor: 380 px dos cantos): tochas e pedras em roda
+export function addBossLairs(scene: THREE.Scene, rand: () => number, W: number, H: number) {
+  const m = 380 / 20; // px -> unidades (S = 1/20)
+  const lairs: [number, number][] = [
+    [m, m],
+    [W - m, m],
+    [m, H - m],
+    [W - m, H - m],
+  ];
+  const torches: Item[] = [];
+  const rocks: Item[] = [];
+  for (const [cx, cz] of lairs) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      torches.push({ x: cx + Math.cos(a) * 13, z: cz + Math.sin(a) * 13, rot: 0, scale: 1 });
+      rocks.push({ x: cx + Math.cos(a + 0.4) * 14.5, z: cz + Math.sin(a + 0.4) * 14.5, rot: rand() * 6.3, scale: 1.2 + rand() });
+    }
+    const light = new THREE.PointLight(0xff7043, 18, 30, 1.5);
+    light.position.set(cx, 3, cz);
+    scene.add(light);
+  }
+  addInstanced(scene, "/models/props/torch_lit.glb", torches, 2.2);
+  ["rock_medium", "rock_medium_2", "rock_medium_3"].forEach((n, i) =>
+    addInstanced(scene, f(n), rocks.filter((_, j) => j % 3 === i), 1.8),
+  );
+}

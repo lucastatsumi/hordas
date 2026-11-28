@@ -229,6 +229,41 @@ export class Effects {
   }
 
   // círculo vermelho avisando onde o chefe vai bater
+  // aviso de investida: faixa vermelha no chão na direção (angle) que o monstro vai correr
+  lineWarning(pos: THREE.Vector3, angle: number, length: number, width: number, delay: number) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.25, depthWrite: false });
+    const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
+    const strip = new THREE.Mesh(geo, mat);
+    strip.position.set(pos.x, 0.06, pos.z);
+    strip.rotation.y = -angle;
+    strip.scale.set(length, 1, width * 2);
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0xff5252, transparent: true, opacity: 0.4, depthWrite: false });
+    const fill = new THREE.Mesh(geo, fillMat);
+    fill.position.y = 0.01;
+    strip.add(fill);
+    this.scene.add(strip);
+    this.fading.push({
+      obj: strip,
+      mat,
+      life: delay,
+      max: delay,
+      step: (p) => {
+        fill.scale.x = Math.max(0.001, p); // enche até a hora da investida
+      },
+      onEnd: () => {
+        geo.dispose();
+        fillMat.dispose();
+      },
+    });
+  }
+
+  // baú abrindo: brilho dourado e moedinhas pulando
+  chestOpen(pos: THREE.Vector3, radius: number) {
+    this.flash(pos, 0xffd54f, radius * 1.5, 0.5, 1);
+    this.burst(pos, 0xffd54f, 22, 8);
+    this.ring(pos, 0xffe082, radius, 0.5);
+  }
+
   warning(pos: THREE.Vector3, radius: number, delay: number) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.2, depthWrite: false });
     const disc = new THREE.Mesh(discGeo, mat);

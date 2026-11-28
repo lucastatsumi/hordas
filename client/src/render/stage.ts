@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import {
   VILLAGE,
+  addBossLairs,
   addCamp,
   addSceneryBorderRocks,
   addSceneryBushes,
@@ -75,6 +76,7 @@ export function createStage(scene: THREE.Scene): Stage {
     // cenário medieval (.glb): acampamento no centro e vila fora do mapa
     animated.push(...addCamp(scene, rng(77), W / 2, H / 2));
     addVillage(scene, rng(99), W / 2);
+    addBossLairs(scene, rng(55), W, H);
   }
 
   return {

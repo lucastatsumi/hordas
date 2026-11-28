@@ -18,11 +18,6 @@ export const HERO_MODELS: Record<HeroId, { file: string; hide?: string[] }> = {
   maga: { file: "characters/kk_mage.glb", hide: ["Spellbook", "Spellbook_open", "1H_Wand"] },
   ladina: { file: "characters/kk_rogue.glb", hide: ["1H_Crossbow", "2H_Crossbow", "Throwable"] },
   encapuzado: { file: "characters/kk_rogue_hooded.glb", hide: ["Knife_Offhand", "Knife", "2H_Crossbow", "Throwable"] },
-  aventureiro: { file: "characters/adventurer_man.glb" },
-  aventureira: { file: "characters/adventurer_woman.glb" },
-  andarilha: { file: "characters/hooded_adventurer.glb" },
-  rei: { file: "characters/king.glb" },
-  campones: { file: "characters/farmer.glb" },
 };
 
 // tipo de inimigo (do servidor) -> arquivo, tamanho (maior dimensão, em raios) e quanto flutua (em raios)
@@ -61,7 +56,10 @@ export const ITEM_MODELS = [
   "spellbook_closed", "quiver", "crown", "armor_leather", "armor_metal", "armor_golden", "glove", "necklace",
 ];
 
+export const PROP_FILES = ["chest", "chest_gold", "torch_lit", "coin_stack_small"].map((n) => M + "props/" + n + ".glb");
+
 export const ALL_MODEL_FILES = [
+  ...PROP_FILES,
   ...ITEM_MODELS.map((m) => M + "items/" + m + ".glb"),
   ...Object.values(HERO_MODELS).map((m) => M + m.file),
   ...Object.values(ENEMY_MODELS).map((m) => M + m.file),
@@ -220,6 +218,12 @@ function fit(inst: NonNullable<ReturnType<typeof instantiate>>, target: number, 
 
 // ---------- inimigos ----------
 
+// animação de ataque dos monstros (o primeiro nome que o modelo tiver)
+const ENEMY_ATTACK_CLIPS = [
+  "1H_Melee_Attack_Chop", "Spellcast_Shoot", "Punch", "Bite_Front", "Headbutt", "Weapon",
+  "Rat_Attack", "Spider_Attack", "Snake_Attack", "Wasp_Attack", "Jump",
+];
+
 export function createGltfEnemyModel(type: string, radiusPx: number, elite: boolean, boss: boolean): Model | null {
   const info = ENEMY_MODELS[type];
   if (!info) return null;
@@ -252,6 +256,9 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
       if (!dying) anim.play(speed > 0.3 ? "walk" : "idle");
       anim.update(dt);
       if (lift) body.position.y = lift + Math.sin(t * 3 + root.id) * r * 0.12;
+    },
+    enemyAttack() {
+      if (!dying) anim.attack(ENEMY_ATTACK_CLIPS, 1.2, false);
     },
     die() {
       dying = true;

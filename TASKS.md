@@ -46,6 +46,34 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Virada para RPG de ação cooperativo — fase 1** (branch `feat/rpg-acao`, em cima de `feat/herois-kits`, decidido e feito pelo Herculano/master com Claude). ⚠️ **Muda o conceito do jogo**: não existem mais hordas infinitas nem "fim de rodada". O `CLAUDE.md` foi atualizado. O que mudou na área de cada um:
+  - **Contrato (`shared/src/protocol.ts`)**: `HeroId` agora tem só os **5 heróis KayKit** (Cavaleiro, Maga, Ladina, Bárbaro, Encapuzado), e os Quaternius saíram porque destoavam no visual. `ChestState` e `Snapshot.chests` são novos. `InputState.interact` (F) é novo. `PlayerState.respawnIn` é novo. `FxEvent` ganhou `linha` (aviso de investida) e `bau`, mais os campos `enemyId` e `length`.
+  - **A — Herculano** (`room.ts`, `game/world.ts`, `game/players.ts`, `game/types.ts`):
+    - o mundo nasce com acampamentos, covis e baús (`createWorld` chama `createCamps` + `createChests`);
+    - **quem cai renasce no acampamento do centro em 6 s**, sem perder nada (`respawnT`). O "fim de rodada" (`checkRoundOver`) saiu;
+    - o F é guardado como toque (`interactPress`);
+    - a barra de chefe só aparece com o chefe lutando;
+    - tipos novos `Camp` e `Chest`, e o `Enemy` ganhou os campos de IA (`state`, `homeX/Y`, `campId`...).
+  - **B — Leo** (`game/enemies.ts` reescrito, `game/chests.ts` (novo), `progression.ts`):
+    - **mapa por zonas**: centro seguro (520 px), zona 1 até 900 px, zona 2 até 1300 px, zona 3 nas pontas. **44 acampamentos** (14/14/12) de 1–5 monstros da zona, às vezes com um líder elite;
+    - **IA**: parado/passeando → percebe a 290 px → persegue → **prepara o golpe com aviso no chão** (círculo = golpe/pancada, faixa = investida) → golpeia → fica vulnerável um instante → volta para casa se curando se você fugir para longe (650 px);
+    - **não existe mais dano por encostar**: só os golpes avisados e os tiros machucam;
+    - cada monstro tem um ataque em `ENEMY_TYPES` (`melee`, `charge`, `slam`, `shoot`);
+    - acampamento limpo renasce em 90 s se ninguém estiver perto;
+    - **4 covis de chefe** nos cantos (Rei Cogumelo, Golem Ancestral, Dragão Ancião, Lorde Demônio), que renascem 5 min depois de derrotados;
+    - **20 baús** (7/7/6): madeira na zona 1 (1 item), reforçado na zona 2 (2 itens, incomum+), dourado na zona 3 (3 itens, raro+), mais gemas e às vezes poção. Fecham de novo com loot novo em 150 s;
+    - `dropItem` agora é exportado;
+    - **os números são primeiro chute: precisam de balanceamento jogando.**
+  - **C — Fuzy** (`game.ts`, `input.ts`, `render/effects.ts`, `render/models.ts`, `render/gltfModels.ts`, `render/scenery.ts`, `render/stage.ts`, `ui/hud.ts`/`.css`, `client/public/models/props/` (novo)):
+    - **baú 3D da KayKit com tampa que abre** (`createChestModel`), com brilho pela raridade;
+    - **"F · abrir baú"** aparece quando o jogador está perto;
+    - aviso de investida no chão (`effects.lineWarning`) e efeito de baú abrindo (`effects.chestOpen`);
+    - **monstros tocam a animação de ataque** quando avisam o golpe (`enemyAttack`);
+    - os **covis** têm um círculo de tochas e pedras com luz em cada canto;
+    - o texto de morte agora diz "voltando ao acampamento em X s";
+    - removidos os 5 heróis Quaternius (modelos e créditos).
+  - **Próximas fases sugeridas**: barra de vida em cima dos monstros; mais variedade de ataques (área no chão, projéteis em leque); missões simples ("limpe 3 acampamentos de esqueletos"); NPCs no acampamento (mercador); escolha de upgrades ao subir de nível; salvar o progresso (exige contas e banco de dados).
+
 - [x] **Kit próprio por herói + Q/E com mira + animação de ataque + itens 3D** (branch `feat/herois-kits`, em cima de `feat/modelos-medievais`, feito pelo Herculano/master com Claude). Sistema **híbrido**: o ataque básico é automático e cada classe tem 2 habilidades que o jogador aciona e mira. O que mudou na área de cada um:
   - **Contrato (`shared/src/protocol.ts`)**: `HeroClass` (guerreiro/mago/ladino). Cada herói em `HEROES` tem `cls`; há `heroClass()`, `CLASS_INFO` e `HERO_KITS` (nome, ícone e descrição de básico/Q/E). `InputState` ganhou `q`, `e` e `aim` (direção da mira em radianos, opcionais). `PlayerState` ganhou `abilityQ`/`abilityE` (0..1). `ItemState` ganhou `model` (modelo 3D) e `cls` (classe ideal). `DropState.model` é novo. `FxEvent` ganhou os tipos `golpe`/`giro`/`investida`/`rolamento`/`lancar` e os campos `owner`/`angle`/`anim`. `ProjectileState.kind` ganhou `adaga`.
   - **A — Herculano** (`room.ts`, `game/players.ts`, `game/world.ts`, `game/types.ts`): a `Room` valida `q`/`e`/`aim` e **guarda o toque** de Q/E (`qPress`/`ePress`), para um toque rápido entre dois ticks não se perder. `startDash(p, dirX, dirY, tempo, invuln)` é novo e é usado pelo Shift, pela Investida e pelo Rolamento (o dash agora tem direção própria, `dashDirX/Y`). Os heróis **não começam mais com o Míssil Arcano**: o ataque vem do kit. O snapshot manda a recarga de Q/E e o modelo dos drops.

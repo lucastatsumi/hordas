@@ -112,9 +112,10 @@ export class Hud {
       </div>
       <div class="feed"></div>
       <div class="center">Conectando...</div>
+      <div class="prompt"></div>
       <div class="toast"></div>
       <div class="vignette"></div>
-      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · I inventário · V câmera · rodinha apertada + arrastar = girar</div>
+      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · F abrir baú · I inventário · V câmera · rodinha apertada + arrastar = girar</div>
     `;
     parent.appendChild(this.el);
     setTimeout(() => this.q(".hint")?.remove(), 10000);
@@ -297,7 +298,7 @@ export class Hud {
     this.set(".hp-fill", "width", `${(me.hp / me.maxHp) * 100}%`);
     this.set(".hp-text", "text", `${Math.ceil(me.hp)} / ${Math.round(me.maxHp)}`);
     this.set(".players", "text", s.players.map((p) => (p.alive ? "" : "💀 ") + p.name).join("\n"));
-    this.set(".center", "text", me.alive ? "" : "Você caiu! A rodada reinicia quando todos caírem...");
+    this.set(".center", "text", me.alive ? "" : `Você caiu! Voltando ao acampamento em ${me.respawnIn} s...`);
 
     // super magia
     const ultPct = (me.ult / ULT_MAX) * 100;
@@ -364,6 +365,12 @@ export class Hud {
         })
         .join(""),
     );
+  }
+
+  // aviso de interação no meio da tela ("F · abrir baú")
+  prompt(text: string | null) {
+    this.set(".prompt", "text", text ?? "");
+    this.toggle(".prompt", "show", !!text);
   }
 
   levelUp(level: number) {

@@ -4,6 +4,7 @@ import {
   RARITY_INFO,
   type HeroId,
   type DropState,
+  type ChestState,
   type EnemyShotState,
   type EnemyState,
   type GemState,
@@ -19,6 +20,7 @@ import {
   createEnemyModel,
   createEnemyShotModel,
   createGemModel,
+  createChestModel,
   createItemDropModel,
   createOrbModel,
   createPlayerModel,
@@ -102,6 +104,7 @@ export class Game {
   private orbs = new Map<string, Tracked<OrbState>>();
   private drops = new Map<number, Tracked<DropState>>();
   private enemyShots = new Map<number, Tracked<EnemyShotState>>();
+  private chests = new Map<number, Tracked<ChestState, ReturnType<typeof createChestModel>>>();
   private shakeAmount = 0;
   private dying: { model: Model; left: number }[] = []; // tocando animação de morte
 
@@ -233,8 +236,14 @@ export class Game {
       },
     );
 
+    // baús (ficam sempre no mapa; abrem e fecham)
+    this.sync(this.chests, s.chests ?? [], (c) => createChestModel(c.tier), undefined);
+    for (const c of s.chests ?? []) this.chests.get(c.id)?.model.setOpen(c.open);
+
     // efeitos de magia
     for (const fx of s.fx) {
+      // monstro avisando o golpe / atirando: anima o ataque dele
+      if (fx.enemyId !== undefined) this.enemies.get(fx.enemyId)?.model.enemyAttack?.();
       const pos = new THREE.Vector3(fx.x * S, 0, fx.y * S);
       const radius = (fx.radius ?? 60) * S;
       const near = !me || Math.hypot(pos.x - me.x * S, pos.z - me.y * S) < 20;
@@ -264,6 +273,12 @@ export class Game {
           break;
         case "rolamento":
           this.effects.smoke(pos, radius);
+          break;
+        case "linha":
+          this.effects.lineWarning(pos, fx.angle ?? 0, (fx.length ?? 200) * S, (fx.radius ?? 20) * S, fx.delay ?? 0.7);
+          break;
+        case "bau":
+          this.effects.chestOpen(pos, radius);
           break;
         case "explosao":
           this.effects.explosion(pos, radius);
@@ -426,6 +441,10 @@ export class Game {
 
     this.effects.update(dt);
     this.hud.update(this.snapshot, this.myId);
+    const meState = this.snapshot?.players.find((p) => p.id === this.myId);
+    const nearChest =
+      meState?.alive && (this.snapshot?.chests ?? []).some((c) => !c.open && Math.hypot(c.x - meState.x, c.y - meState.y) < 75);
+    this.hud.prompt(nearChest ? "F · abrir baú" : null);
     this.renderer.render(this.scene, this.camera);
   }
 

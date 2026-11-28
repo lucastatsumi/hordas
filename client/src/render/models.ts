@@ -17,6 +17,7 @@ export interface Model {
   setSlowed?(slowed: boolean): void;
   // animação de morte: retorna quantos segundos o modelo deve ficar na cena antes de sumir
   die?(): number;
+  enemyAttack?(): void; // monstro: animação de ataque (quando avisa o golpe)
 }
 
 export interface PlayerModel extends Model {
@@ -777,6 +778,48 @@ export function createOrbModel(): Model {
 // ---------- drops ----------
 
 const BEAM_HEIGHT: Record<string, number> = { comum: 0, incomum: 2, raro: 3.5, epico: 5.5, lendario: 10 };
+
+// baú do mapa: tier 1 madeira, 2 reforçado (prata), 3 dourado. A tampa abre de verdade.
+export function createChestModel(tier: number): Model & { setOpen(open: boolean): void } {
+  const root = new THREE.Group();
+  const gold = tier >= 3;
+  const body = instantiateStatic(gold ? "/models/props/chest_gold.glb" : "/models/props/chest.glb", tier === 1 ? 1.3 : 1.55);
+  let lid: THREE.Object3D | undefined;
+  if (body) {
+    body.position.y = 0.45;
+    body.traverse((o) => {
+      if (o.name.includes("lid")) lid = o;
+    });
+    root.add(body);
+  } else {
+    const box = new THREE.Mesh(geo.box, new THREE.MeshStandardMaterial({ color: gold ? 0xffc107 : 0x8d5a2b }));
+    box.scale.set(1, 0.7, 0.7);
+    box.position.y = 0.35;
+    root.add(box);
+  }
+  const color = tier === 3 ? 0xffd54f : tier === 2 ? 0x90caf9 : 0xffcc80;
+  const glow = glowSprite(color, tier === 3 ? 3.4 : 2.4);
+  glow.position.y = 0.6;
+  root.add(glow, blobShadow(0.9));
+  const lidBase = lid?.rotation.x ?? 0;
+  let open = false;
+  let openK = 0;
+  return {
+    root,
+    color,
+    flash() {},
+    dispose() {},
+    setOpen(o) {
+      open = o;
+    },
+    animate(t, dt) {
+      openK += ((open ? 1 : 0) - openK) * Math.min(1, dt * 6);
+      if (lid) lid.rotation.x = lidBase - openK * 1.9; // tampa gira para trás
+      glow.visible = !open;
+      glow.scale.setScalar((tier === 3 ? 3.2 : 2.2) + Math.sin(t * 3) * 0.3);
+    },
+  };
+}
 
 export function createItemDropModel(rarity: string, color: number, model?: string): Model {
   const root = new THREE.Group();

@@ -21,7 +21,7 @@ export function dropGem(world: World, x: number, y: number, value: number) {
 
 const spread = (v: number, amount: number) => v + (Math.random() - 0.5) * amount;
 
-function dropItem(world: World, x: number, y: number, minRarity: Rarity = "comum") {
+export function dropItem(world: World, x: number, y: number, minRarity: Rarity = "comum") {
   world.drops.push({ id: world.nextId(), kind: "item", x, y, item: rollItem(world, minRarity) });
 }
 
@@ -35,7 +35,6 @@ export function onEnemyKilled(world: World, e: Enemy) {
     dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico");
     dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico");
     world.drops.push({ id: world.nextId(), kind: "pocao", x: spread(e.x, 80), y: spread(e.y, 80) });
-    world.notices.push({ playerId: "*", text: `🏆 ${e.boss} foi derrotado!`, rarity: "lendario" });
     return;
   }
 

@@ -23,6 +23,7 @@ const DASH_SPEED = 1250; // px/s -> ~225 px de distância
 const DASH_COOLDOWN = 2.2; // reduzido pela Recarga
 
 const ULT_PASSIVE_PER_SECOND = 0.8;
+const RESPAWN_TIME = 6; // RPG: quem cai renasce no acampamento (não perde nada)
 
 export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HERO): Player {
   return {
@@ -48,6 +49,8 @@ export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HE
     qMax: 1,
     qHeld: false,
     qPress: false,
+    interactPress: false,
+    respawnT: 0,
     ePress: false,
     eCd: 0,
     eMax: 1,
@@ -91,6 +94,7 @@ export function damagePlayer(p: Player, amount: number) {
   if (p.hp <= 0) {
     p.hp = 0;
     p.alive = false;
+    p.respawnT = RESPAWN_TIME;
   }
 }
 
@@ -110,7 +114,17 @@ export function addUltCharge(p: Player, amount: number) {
 
 export function updatePlayers(world: World, dt: number) {
   for (const p of world.players.values()) {
-    if (!p.alive) continue;
+    if (!p.alive) {
+      p.respawnT -= dt;
+      if (p.respawnT <= 0) {
+        p.alive = true;
+        p.hp = p.stats.maxHp;
+        p.x = WORLD.width / 2 + (Math.random() - 0.5) * 120;
+        p.y = WORLD.height / 2 + (Math.random() - 0.5) * 120;
+        p.invulnT = 2;
+      }
+      continue;
+    }
     p.invulnT -= dt;
 
     // direção (WASD relativo à câmera: gira pelo yaw; yaw 0 = W para cima no mapa)

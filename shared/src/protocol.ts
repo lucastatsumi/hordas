@@ -59,9 +59,7 @@ export const SPELL_INFO: Record<SpellId, { name: string; icon: string; desc: str
 
 // ---------- heróis (visual; por enquanto todos têm os mesmos atributos) ----------
 
-export type HeroId =
-  | "cavaleiro" | "barbaro" | "maga" | "ladina" | "encapuzado"
-  | "aventureiro" | "aventureira" | "andarilha" | "rei" | "campones";
+export type HeroId = "cavaleiro" | "barbaro" | "maga" | "ladina" | "encapuzado";
 
 // classe = jeito de lutar (kit de habilidades). Cada herói usa o kit da sua classe.
 export type HeroClass = "guerreiro" | "mago" | "ladino";
@@ -72,11 +70,6 @@ export const HEROES: { id: HeroId; name: string; icon: string; desc: string; cls
   { id: "ladina", name: "Ladina", icon: "🗡️", desc: "Adagas rápidas, muito ágil", cls: "ladino" },
   { id: "barbaro", name: "Bárbaro", icon: "🪓", desc: "Força bruta das montanhas", cls: "guerreiro" },
   { id: "encapuzado", name: "Encapuzado", icon: "🏹", desc: "Caçador das sombras", cls: "ladino" },
-  { id: "andarilha", name: "Andarilha", icon: "🌙", desc: "Viajante misteriosa", cls: "mago" },
-  { id: "aventureiro", name: "Aventureiro", icon: "🧭", desc: "Explorador de terras distantes", cls: "ladino" },
-  { id: "aventureira", name: "Aventureira", icon: "🗺️", desc: "Sempre em busca de tesouros", cls: "ladino" },
-  { id: "rei", name: "Rei", icon: "👑", desc: "Defende o reino em pessoa", cls: "guerreiro" },
-  { id: "campones", name: "Camponês", icon: "🌾", desc: "Herói improvável da vila", cls: "guerreiro" },
 ];
 export const heroClass = (h: HeroId): HeroClass => HEROES.find((x) => x.id === h)?.cls ?? "guerreiro";
 
@@ -126,6 +119,7 @@ export interface InputState {
   yaw?: number;
   q?: boolean; // habilidade Q
   e?: boolean; // habilidade E
+  interact?: boolean; // F: abrir baú
   aim?: number; // direção da mira em radianos no mapa: (cos, sin) = (x, y). Sem ela, usa a direção que anda
 }
 
@@ -185,6 +179,7 @@ export interface PlayerState {
   abilityQ: number; // 0..1 (1 = pronta)
   abilityE: number;
   dashing: boolean;
+  respawnIn: number; // segundos até renascer no acampamento (0 = vivo)
 }
 
 export interface EnemyState {
@@ -204,6 +199,15 @@ export interface BossState {
   name: string;
   hp: number;
   maxHp: number;
+}
+
+// baú no mapa: tier 1 = madeira, 2 = reforçado, 3 = dourado (loot melhor nas áreas perigosas)
+export interface ChestState {
+  id: number;
+  x: number;
+  y: number;
+  tier: 1 | 2 | 3;
+  open: boolean;
 }
 
 export interface EnemyShotState {
@@ -244,7 +248,7 @@ export interface DropState {
 
 // efeitos de um tick só (explosão, raio caindo, etc.)
 export interface FxEvent {
-  kind: "explosao" | "raio" | "nova" | "meteoro" | "aviso" | "impacto" | "dash" | "ult" | "golpe" | "giro" | "investida" | "rolamento" | "lancar";
+  kind: "explosao" | "raio" | "nova" | "meteoro" | "aviso" | "impacto" | "dash" | "ult" | "golpe" | "giro" | "investida" | "rolamento" | "lancar" | "linha" | "bau";
   x: number;
   y: number;
   radius?: number;
@@ -252,6 +256,8 @@ export interface FxEvent {
   owner?: string; // jogador que fez (para tocar a animação de ataque dele)
   angle?: number; // direção do golpe em radianos no mapa
   anim?: AbilityKey; // qual habilidade (basic/q/e) — o cliente escolhe a animação
+  enemyId?: number; // monstro que está atacando (para a animação de ataque dele)
+  length?: number; // "linha": comprimento do aviso de investida (px)
 }
 
 // mensagens (loot, magia nova). playerId "*" = para todos
@@ -269,6 +275,7 @@ export interface Snapshot {
   gems: GemState[];
   orbs: OrbState[];
   drops: DropState[];
+  chests: ChestState[];
   enemyShots: EnemyShotState[];
   boss: BossState | null;
   fx: FxEvent[];

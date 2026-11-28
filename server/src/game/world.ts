@@ -1,6 +1,8 @@
 // Dono: A — Herculano (rede)
 import { ULT_MAX, type Snapshot } from "../../../shared/src/protocol";
 import { orbPositions } from "./spells";
+import { createCamps } from "./enemies";
+import { createChests } from "./chests";
 import type { Player, World } from "./types";
 
 // segundos até o 1º chefão. Para testar rápido: PRIMEIRO_CHEFE=10 npm run dev
@@ -8,13 +10,15 @@ export const FIRST_BOSS_AT = Number(process.env.PRIMEIRO_CHEFE ?? 90);
 
 export function createWorld(): World {
   let id = 1;
-  return {
+  const world: World = {
     players: new Map(),
     enemies: [],
     enemyShots: [],
     projectiles: [],
     gems: [],
     drops: [],
+    camps: [],
+    chests: [],
     fx: [],
     notices: [],
     elapsed: 0,
@@ -23,6 +27,10 @@ export function createWorld(): World {
     bossCount: 0,
     nextId: () => id++,
   };
+  // RPG: o mapa já nasce com acampamentos de monstros, covis de chefe e baús
+  const taken = createCamps(world);
+  createChests(world, taken);
+  return world;
 }
 
 export function alivePlayers(world: World): Player[] {
@@ -34,7 +42,8 @@ const r = (n: number) => Math.round(n);
 // Converte o mundo interno no formato enviado pela rede (só o que o cliente precisa)
 export function toSnapshot(world: World): Snapshot {
   const players = [...world.players.values()];
-  const boss = world.enemies.find((e) => e.boss);
+  // barra de chefe só quando um chefe está lutando (eles moram nos covis o tempo todo)
+  const boss = world.enemies.find((e) => e.boss && e.state !== "idle" && e.state !== "return");
   return {
     elapsed: world.elapsed,
     players: players.map((p) => ({
@@ -58,6 +67,7 @@ export function toSnapshot(world: World): Snapshot {
       ultActive: p.ultT > 0,
       dashReady: p.dashCd <= 0 ? 1 : 1 - p.dashCd / p.dashCdMax,
       dashing: p.dashT > 0,
+      respawnIn: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnT)),
       abilityQ: p.qCd <= 0 ? 1 : 1 - p.qCd / p.qMax,
       abilityE: p.eCd <= 0 ? 1 : 1 - p.eCd / p.eMax,
     })),
@@ -80,6 +90,7 @@ export function toSnapshot(world: World): Snapshot {
       p.alive ? orbPositions(p).map((o, i) => ({ id: `${p.id}-${i}`, x: r(o.x), y: r(o.y) })) : [],
     ),
     drops: world.drops.map((d) => ({ id: d.id, kind: d.kind, rarity: d.item?.rarity, model: d.item?.model, x: r(d.x), y: r(d.y) })),
+    chests: world.chests.map((c) => ({ id: c.id, x: r(c.x), y: r(c.y), tier: c.tier, open: c.open })),
     fx: world.fx,
     notices: world.notices,
   };
