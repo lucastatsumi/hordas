@@ -5,7 +5,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
-- [ ] Mapa no jogo: minimapa no HUD + mapa grande (M) — @Fuzy / Claude — branch: feat/minimapa
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 
 ## A fazer
@@ -47,6 +46,11 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Mapa no jogo: minimapa + mapa grande (M)** — @Fuzy / Claude — branch: feat/minimapa
+  - **C (cliente):** módulo novo `client/src/hud/` (`minimapa.ts`, `minimapa.css`, `mapFeatures.ts`). Minimapa no canto de cima à direita (norte para cima, seta = para onde anda, leque = câmera), zoom com rodinha/+/-; mapa grande com legenda na tecla M (fecha com M/Esc/✕/toque fora); no celular fica menor e abre com toque. Canvas 2D a ~12 quadros/s.
+  - `render/stage.ts`: `addMapFeature(...)` registrando lagos, ruínas e bosques, e as trilhas vindas de `terrainTrails()` (mapa/terreno.ts) para o mapa. **Quem mexer no cenário: mantenha essas chamadas** (senão somem do mapa).
+  - `game.ts`: cria o `Minimap`, chama `minimap.update(...)` no quadro e a rodinha em cima do mapa não dá zoom na câmera. `NÍVEL` e a lista de jogadores foram para a esquerda do minimapa (embaixo dele no celular em pé).
+  - **Faltou no snapshot** (nada mudou no servidor): acampamentos de monstros (o mapa deduz pelos grupos de monstros parados longe dos jogadores) e covis/nomes dos chefes (copiados das regras do servidor: 380 px dos cantos). Se um dia vier `camps` no snapshot, dá para trocar a dedução.
 - [x] **Gráfico do mapa: terreno + luz + vegetação + água** — @Fuzy / Claude — branch: feat/mapa-integrado (junta e substitui os PRs #1–#4: feat/mapa-vegetacao, feat/mapa-agua, feat/mapa-luz, feat/mapa-terreno)
   - **C (cliente), só visual — nada muda em A e B, nem em `server/` ou `shared/`.** Módulos em `client/src/mapa/`:
     - `terreno.ts`: chão pintado (grama em manchas, trilhas do acampamento até a vila e os covis, pedra nas zonas longe, chão queimado nos covis, cascalho na borda, morros fora da arena). Exporta `terrainHeight(x, z)` (dentro da arena ≈ plano).
