@@ -5,7 +5,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
-- [ ] Mapa no jogo: minimapa no HUD + mapa grande (M) — @Fuzy / Claude — branch: feat/minimapa
 - [ ] Mapa: iluminação, céu, neblina e pós-processamento (bloom/vinheta, desligável na qualidade) — @Fuzy / Claude — branch: feat/mapa-luz
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 
@@ -48,6 +47,11 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Mapa no jogo: minimapa + mapa grande (M)** — @Fuzy / Claude — branch: feat/minimapa
+  - **C (cliente):** módulo novo `client/src/hud/` (`minimapa.ts`, `minimapa.css`, `mapFeatures.ts`). Minimapa no canto de cima à direita (norte para cima, seta = para onde anda, leque = câmera), zoom com rodinha/+/-; mapa grande com legenda na tecla M (fecha com M/Esc/✕/toque fora); no celular fica menor e abre com toque. Canvas 2D a ~12 quadros/s.
+  - `render/stage.ts`: 4 linhas `addMapFeature(...)` registrando lagos, ruínas, trilhas e bosques para o mapa. **Quem mexer no cenário: mantenha essas chamadas** (senão somem do mapa).
+  - `game.ts`: cria o `Minimap`, chama `minimap.update(...)` no quadro e a rodinha em cima do mapa não dá zoom na câmera. `NÍVEL` e a lista de jogadores foram para a esquerda do minimapa (embaixo dele no celular em pé).
+  - **Faltou no snapshot** (nada mudou no servidor): acampamentos de monstros (o mapa deduz pelos grupos de monstros parados longe dos jogadores) e covis/nomes dos chefes (copiados das regras do servidor: 380 px dos cantos). Se um dia vier `camps` no snapshot, dá para trocar a dedução.
 - [x] **Espada em chamas do Cavaleiro** — @Herculano (master) / Claude — branch: feat/espada-de-fogo
   - **C (cliente):** `client/src/render/gltfModels.ts` — `flamingSword()`: a lâmina `1H_Sword` ganha material próprio avermelhado e brilhante, um brilho em volta e labaredas (sprites) que nascem na lâmina e sobem. Só visual; nada muda em A e B.
 - [x] **Deploy no Render** — @Herculano (master) / Claude — branch: feat/deploy-render

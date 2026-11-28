@@ -12,6 +12,7 @@ import {
   hasScenery,
 } from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
+import { addMapFeature } from "../hud/mapFeatures";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
 export const S = 1 / 20;
@@ -142,6 +143,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     patch.rotation.y = rand() * 3;
     patch.receiveShadow = true;
     scene.add(patch);
+    addMapFeature({ kind: "trilha", trail: Math.floor(i / 10), x: patch.position.x / S, y: patch.position.z / S }); // minimapa
   }
 
   // --- ruínas: pilares (alguns quebrados/caídos) em volta de um piso de pedra ---
@@ -179,6 +181,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
       ruin.add(pillar);
     }
     scene.add(ruin);
+    addMapFeature({ kind: "ruina", x: cx / S, y: cz / S, r: 6.5 / S }); // minimapa
   }
 
   // --- lagos ---
@@ -215,6 +218,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
       pond.add(lily);
     }
     scene.add(pond);
+    addMapFeature({ kind: "lago", x: cx / S, y: cz / S, rx: r / S, ry: (r * water.scale.z) / S }); // minimapa
     animated.push((t) => (waterMat.color.setHSL(0.55, 0.6, 0.52 + Math.sin(t * 1.5) * 0.02)));
   }
 
@@ -299,6 +303,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   // --- árvores soltas na arena (em grupinhos) ---
   const treePositions: [number, number, number][] = [];
   for (const [cx, cz] of scatter(rand, 14, 16, taken)) {
+    addMapFeature({ kind: "bosque", x: cx / S, y: cz / S, r: 4.5 / S }); // minimapa
     const n = 2 + Math.floor(rand() * 4);
     for (let i = 0; i < n; i++) treePositions.push([cx + (rand() - 0.5) * 7, cz + (rand() - 0.5) * 7, 0.6 + rand() * 0.6]);
   }

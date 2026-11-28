@@ -31,6 +31,7 @@ import {
 } from "./render/models";
 import { Effects } from "./render/effects";
 import { Hud } from "./ui/hud";
+import { Minimap } from "./hud/minimapa";
 
 const ME_COLOR = 0x4fc3f7;
 const ALLY_COLORS = [0xff8a65, 0xf06292, 0xffd54f, 0xba68c8, 0x81c784];
@@ -88,6 +89,7 @@ export class Game {
   private stage: Stage;
   private effects: Effects;
   private hud: Hud;
+  private minimap: Minimap;
   private keys = new Keyboard();
   private socket = connect();
   private clock = new THREE.Clock();
@@ -140,6 +142,7 @@ export class Game {
         else this.socket.emit("discard", a.itemId);
       },
     );
+    this.minimap = new Minimap(container, (id) => (id === this.myId ? ME_COLOR : allyColor(id)));
 
     const resize = () => {
       r.setSize(window.innerWidth, window.innerHeight);
@@ -441,6 +444,7 @@ export class Game {
 
     this.effects.update(dt);
     this.hud.update(this.snapshot, this.myId);
+    this.minimap.update(this.snapshot, this.myId, this.camYaw);
     const meState = this.snapshot?.players.find((p) => p.id === this.myId);
     const nearChest =
       meState?.alive && (this.snapshot?.chests ?? []).some((c) => !c.open && Math.hypot(c.x - meState.x, c.y - meState.y) < 75);
@@ -488,7 +492,7 @@ export class Game {
     window.addEventListener(
       "wheel",
       (e) => {
-        if ((e.target as HTMLElement)?.closest?.(".inv, .panel")) return;
+        if ((e.target as HTMLElement)?.closest?.(".inv, .panel, .mm, .mapa")) return;
         const f = Math.exp(e.deltaY * ZOOM_SPEED);
         if (this.camMode === "costas") {
           this.backZoomTarget = Math.min(BACK_ZOOM_MAX, Math.max(BACK_ZOOM_MIN, this.backZoomTarget * f));
