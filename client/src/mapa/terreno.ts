@@ -152,6 +152,21 @@ function makeTrails(): Seg[] {
   return segs;
 }
 
+/**
+ * Trilhas pintadas no chão, como linhas de pontos (unidades 3D; x -> x, z -> y do servidor ao dividir por S).
+ * Uma lista por trilha (vila, sul, leste, oeste e os 4 covis). Serve para o minimapa desenhar as mesmas trilhas.
+ */
+export function terrainTrails(): { x: number; z: number }[][] {
+  const segs = makeTrails();
+  const porTrilha = 16; // makeTrails gera 16 segmentos por trilha
+  const out: { x: number; z: number }[][] = [];
+  for (let i = 0; i < segs.length; i += porTrilha) {
+    const parte = segs.slice(i, i + porTrilha);
+    out.push([{ x: parte[0].ax, z: parte[0].az }, ...parte.map((s) => ({ x: s.bx, z: s.bz }))]);
+  }
+  return out;
+}
+
 // ---------- pintura do mapa de cor ----------
 
 type RGB = [number, number, number];

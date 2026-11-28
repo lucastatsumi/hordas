@@ -43,6 +43,8 @@ export function createStage(scene: THREE.Scene): Stage {
 
   const pad = 60;
   createTerrain(scene, pad); // chão com grama, trilhas e morros (client/src/mapa/terreno.ts)
+  // minimapa: as trilhas agora vêm do terreno — registre aqui com terrainTrails() (cada ponto: x / S, z / S).
+  // Ruínas, lagos e bosques continuam sendo criados em addProps (registre logo depois de cada scene.add).
 
   const rand = rng(1337);
   addForest(scene, rand, pad);
