@@ -1,5 +1,5 @@
 // Dono: A — Herculano (jogador, movimento, pulo e dash)
-import { PLAYER_RADIUS, ULT_MAX, WORLD, type Stats } from "../../../shared/src/protocol";
+import { DEFAULT_HERO, PLAYER_RADIUS, ULT_MAX, WORLD, type HeroId, type Stats } from "../../../shared/src/protocol";
 import type { Player, World } from "./types";
 
 export const BASE_STATS: Stats = {
@@ -23,11 +23,13 @@ const DASH_SPEED = 1250; // px/s -> ~225 px de distância
 const DASH_COOLDOWN = 2.2; // reduzido pela Recarga
 
 const ULT_PASSIVE_PER_SECOND = 0.8;
+const RESPAWN_TIME = 6; // RPG: quem cai renasce no acampamento (não perde nada)
 
-export function createPlayer(id: string, name: string): Player {
+export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HERO): Player {
   return {
     id,
     name,
+    hero,
     x: WORLD.width / 2 + (Math.random() - 0.5) * 120,
     y: WORLD.height / 2 + (Math.random() - 0.5) * 120,
     z: 0,
@@ -40,6 +42,19 @@ export function createPlayer(id: string, name: string): Player {
     dashCd: 0,
     dashCdMax: DASH_COOLDOWN,
     dashHeld: false,
+    dashDirX: 0,
+    dashDirY: 1,
+    basicCd: 0.5,
+    qCd: 0,
+    qMax: 1,
+    qHeld: false,
+    qPress: false,
+    interactPress: false,
+    respawnT: 0,
+    ePress: false,
+    eCd: 0,
+    eMax: 1,
+    eHeld: false,
     invulnT: 0,
     ult: 0,
     ultT: 0,
@@ -50,11 +65,12 @@ export function createPlayer(id: string, name: string): Player {
     xp: 0,
     xpToNext: 3,
     alive: true,
-    input: { up: false, down: false, left: false, right: false, jump: false, dash: false, ult: false },
+    input: { up: false, down: false, left: false, right: false, jump: false, dash: false, ult: false, yaw: 0 },
     stats: { ...BASE_STATS },
-    spells: { arcano: 1 },
+    spells: {}, // o ataque principal agora vem do kit do herói (heroes.ts); magias extras chegam ao subir de nível
     cooldowns: {},
-    items: [],
+    equipment: {},
+    bag: [],
     orbAngle: 0,
   };
 }
@@ -78,7 +94,17 @@ export function damagePlayer(p: Player, amount: number) {
   if (p.hp <= 0) {
     p.hp = 0;
     p.alive = false;
+    p.respawnT = RESPAWN_TIME;
   }
+}
+
+// dash numa direção (Shift, Investida do guerreiro, Rolamento do ladino). invuln = segundos sem tomar dano
+export function startDash(p: Player, dirX: number, dirY: number, time: number, invuln: number) {
+  const len = Math.hypot(dirX, dirY) || 1;
+  p.dashDirX = dirX / len;
+  p.dashDirY = dirY / len;
+  p.dashT = time;
+  p.invulnT = Math.max(p.invulnT, invuln);
 }
 
 export function addUltCharge(p: Player, amount: number) {
@@ -88,12 +114,27 @@ export function addUltCharge(p: Player, amount: number) {
 
 export function updatePlayers(world: World, dt: number) {
   for (const p of world.players.values()) {
-    if (!p.alive) continue;
+    if (!p.alive) {
+      p.respawnT -= dt;
+      if (p.respawnT <= 0) {
+        p.alive = true;
+        p.hp = p.stats.maxHp;
+        p.x = WORLD.width / 2 + (Math.random() - 0.5) * 120;
+        p.y = WORLD.height / 2 + (Math.random() - 0.5) * 120;
+        p.invulnT = 2;
+      }
+      continue;
+    }
     p.invulnT -= dt;
 
-    // direção
-    let dx = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
-    let dy = (p.input.down ? 1 : 0) - (p.input.up ? 1 : 0);
+    // direção (WASD relativo à câmera: gira pelo yaw; yaw 0 = W para cima no mapa)
+    const ix = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
+    const iy = (p.input.down ? 1 : 0) - (p.input.up ? 1 : 0);
+    const yaw = p.input.yaw ?? 0;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    let dx = ix * cos - iy * sin;
+    let dy = ix * sin + iy * cos;
     const len = Math.hypot(dx, dy);
     if (len > 0) {
       dx /= len;
@@ -105,7 +146,7 @@ export function updatePlayers(world: World, dt: number) {
     // dash (Shift)
     p.dashCd -= dt;
     if (p.input.dash && !p.dashHeld && p.dashCd <= 0 && p.dashT <= 0) {
-      p.dashT = DASH_TIME;
+      startDash(p, p.dirX, p.dirY, DASH_TIME, 0);
       p.dashCdMax = (DASH_COOLDOWN * 100) / (100 + p.stats.haste);
       p.dashCd = p.dashCdMax;
       world.fx.push({ kind: "dash", x: Math.round(p.x), y: Math.round(p.y) });
@@ -114,8 +155,8 @@ export function updatePlayers(world: World, dt: number) {
 
     if (p.dashT > 0) {
       p.dashT -= dt;
-      p.x += p.dirX * DASH_SPEED * dt;
-      p.y += p.dirY * DASH_SPEED * dt;
+      p.x += p.dashDirX * DASH_SPEED * dt;
+      p.y += p.dashDirY * DASH_SPEED * dt;
     } else {
       p.x += dx * p.stats.moveSpeed * dt;
       p.y += dy * p.stats.moveSpeed * dt;

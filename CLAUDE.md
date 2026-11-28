@@ -1,6 +1,7 @@
 # Hordas Online — regras para TODOS os Claudes
 
-Jogo **original** no estilo survivors-like (visão de cima, ataque automático, ondas de monstros, XP e níveis), **multiplayer online** no navegador.
+Jogo **original**: **RPG de ação cooperativo** em 3D, **multiplayer online** no navegador. O mapa tem um acampamento seguro no centro, acampamentos de monstros em zonas (mais perigosas quanto mais longe), baús, covis de chefe, heróis com kit próprio (ataque básico automático + habilidades Q/E miradas), loot e inventário.
+(Mudou em 2026-11-28: antes era um survivors-like de hordas infinitas. Visual: só modelos **KayKit** (estilo chibi) para heróis.)
 Não copie nomes, personagens, arte, sons ou fases de jogos existentes.
 
 São 3 pessoas — **A = Herculano**, **B = Leo**, **C = Fuzy** — cada uma com até 3 Claudes rodando em paralelo. Estas regras existem para ninguém fazer a mesma coisa duas vezes.
@@ -37,7 +38,7 @@ Ao mudar um contrato: o PR deve atualizar servidor **e** cliente juntos, e campo
 
 - **Servidor autoritativo**: toda a simulação (movimento, inimigos, dano, XP) roda no servidor (`server/`), num loop de `TICK_RATE` vezes por segundo.
 - O **cliente** (`client/`) só manda input (`input`) e desenha o `snapshot` que recebe. Nada de lógica de jogo no cliente.
-- Ordem do tick em `room.ts`: jogadores → spawns → inimigos → armas → projéteis → gemas → fim de rodada.
+- Ordem do tick em `room.ts`: jogadores (e renascer) → acampamentos → inimigos (IA) → tiros dos inimigos → heróis/magias → projéteis → coleta → baús.
 
 ## Stack e comandos
 

@@ -2,7 +2,9 @@
 import * as THREE from "three";
 import {
   RARITY_INFO,
+  type HeroId,
   type DropState,
+  type ChestState,
   type EnemyShotState,
   type EnemyState,
   type GemState,
@@ -18,6 +20,7 @@ import {
   createEnemyModel,
   createEnemyShotModel,
   createGemModel,
+  createChestModel,
   createItemDropModel,
   createOrbModel,
   createPlayerModel,
@@ -31,13 +34,38 @@ import { Hud } from "./ui/hud";
 
 const ME_COLOR = 0x4fc3f7;
 const ALLY_COLORS = [0xff8a65, 0xf06292, 0xffd54f, 0xba68c8, 0x81c784];
-const CAMERA_OFFSET = new THREE.Vector3(0, 15, 14);
+const CAMERA_OFFSET = new THREE.Vector3(0, 15, 14); // câmera de cima (modo "topo")
+
+// câmera em 3ª pessoa (modo "costas"): atrás do personagem, gira com o mouse
+type CameraMode = "topo" | "costas";
+const BACK_DISTANCE = 12; // distância inicial (o scroll muda)
+const BACK_ZOOM_MIN = 4;
+const BACK_ZOOM_MAX = 24;
+const TOP_ZOOM_MIN = 0.5; // câmera de cima: multiplica CAMERA_OFFSET
+const TOP_ZOOM_MAX = 1.8;
+const ZOOM_SPEED = 0.0012; // por unidade de deltaY do scroll
+const ZOOM_SMOOTH = 10; // quanto maior, mais rápido chega no zoom pedido
+const BACK_HEIGHT = 1.4; // altura do ponto que a câmera segue (cabeça)
+const LOOK_AHEAD = 4; // olha um pouco à frente do personagem
+const PITCH_MIN = 0.12;
+const PITCH_MAX = 1.1;
+const MOUSE_SENS = 0.0025;
+
+function loadCameraMode(): CameraMode {
+  try {
+    return localStorage.getItem("camera") === "costas" ? "costas" : "topo";
+  } catch {
+    return "topo";
+  }
+}
 
 interface Tracked<T, M extends Model = Model> {
   model: M;
   state: T;
   target: THREE.Vector3;
   heading: number;
+  faceAngle?: number; // virar para o lado do golpe (heróis)
+  faceUntil?: number;
 }
 
 function allyColor(id: string) {
@@ -66,6 +94,7 @@ export class Game {
   private myId = "";
   private snapshot: Snapshot | null = null;
   private lastInput = "";
+  private lastAim = 0;
   private camTarget = new THREE.Vector3(W / 2, 0, H / 2);
 
   private players = new Map<string, Tracked<PlayerState, PlayerModel>>();
@@ -75,9 +104,23 @@ export class Game {
   private orbs = new Map<string, Tracked<OrbState>>();
   private drops = new Map<number, Tracked<DropState>>();
   private enemyShots = new Map<number, Tracked<EnemyShotState>>();
+  private chests = new Map<number, Tracked<ChestState, ReturnType<typeof createChestModel>>>();
   private shakeAmount = 0;
+  private dying: { model: Model; left: number }[] = []; // tocando animação de morte
 
-  constructor(container: HTMLElement) {
+  private camMode: CameraMode = loadCameraMode();
+  private camYaw = 0; // 0 = olhando para "cima" do mapa
+  private camPitch = 0.6;
+  // zoom progressivo: o scroll muda o "alvo" e a câmera vai suavemente até ele
+  private backZoom = BACK_DISTANCE;
+  private backZoomTarget = BACK_DISTANCE;
+  private topZoom = 1;
+  private topZoomTarget = 1;
+
+  constructor(
+    container: HTMLElement,
+    private hero?: HeroId,
+  ) {
     const r = this.renderer;
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
@@ -88,7 +131,15 @@ export class Game {
 
     this.stage = createStage(this.scene);
     this.effects = new Effects(this.scene);
-    this.hud = new Hud(container, (button, down) => (this.keys.virtual[button] = down));
+    this.hud = new Hud(
+      container,
+      (button, down) => (this.keys.virtual[button] = down),
+      (a) => {
+        if (a.kind === "equip") this.socket.emit("equip", a.itemId, a.slot);
+        else if (a.kind === "unequip") this.socket.emit("unequip", a.slot);
+        else this.socket.emit("discard", a.itemId);
+      },
+    );
 
     const resize = () => {
       r.setSize(window.innerWidth, window.innerHeight);
@@ -98,9 +149,10 @@ export class Game {
       this.camera.updateProjectionMatrix();
     };
     window.addEventListener("resize", resize);
+    this.setupCameraControls(r.domElement);
     resize();
 
-    this.socket.on("connect", () => this.socket.emit("join", getPlayerName()));
+    this.socket.on("connect", () => this.socket.emit("join", getPlayerName(), this.hero));
     this.socket.on("welcome", (id) => {
       this.myId = id;
       this.lastInput = "";
@@ -117,7 +169,7 @@ export class Game {
     this.sync(
       this.players,
       s.players,
-      (p) => createPlayerModel(p.id === this.myId ? ME_COLOR : allyColor(p.id), p.name, p.id === this.myId),
+      (p) => createPlayerModel(p.id === this.myId ? ME_COLOR : allyColor(p.id), p.name, p.id === this.myId, p.hero),
       (tr, next) => {
         if (next.hp < tr.state.hp - 0.5) tr.model.flash();
         if (next.level > tr.state.level) this.effects.ring(tr.model.root.position, 0x7cf7ff);
@@ -142,7 +194,7 @@ export class Game {
     this.sync(
       this.enemies,
       s.enemies,
-      (e) => createEnemyModel(e.type, e.radius, e.elite),
+      (e) => createEnemyModel(e.type, e.radius, e.elite, e.boss),
       (tr, next) => {
         if (next.hp < tr.state.hp) {
           tr.model.flash();
@@ -176,7 +228,7 @@ export class Game {
       (d) =>
         d.kind === "pocao"
           ? createPotionModel()
-          : createItemDropModel(d.rarity ?? "comum", RARITY_INFO[d.rarity ?? "comum"].color),
+          : createItemDropModel(d.rarity ?? "comum", RARITY_INFO[d.rarity ?? "comum"].color, d.model),
       undefined,
       (tr) => {
         this.effects.flash(tr.model.root.position, tr.model.color, 4, 0.4, 0.6);
@@ -184,12 +236,50 @@ export class Game {
       },
     );
 
+    // baús (ficam sempre no mapa; abrem e fecham)
+    this.sync(this.chests, s.chests ?? [], (c) => createChestModel(c.tier), undefined);
+    for (const c of s.chests ?? []) this.chests.get(c.id)?.model.setOpen(c.open);
+
     // efeitos de magia
     for (const fx of s.fx) {
+      // monstro avisando o golpe / atirando: anima o ataque dele
+      if (fx.enemyId !== undefined) this.enemies.get(fx.enemyId)?.model.enemyAttack?.();
       const pos = new THREE.Vector3(fx.x * S, 0, fx.y * S);
       const radius = (fx.radius ?? 60) * S;
       const near = !me || Math.hypot(pos.x - me.x * S, pos.z - me.y * S) < 20;
+      // golpe de um herói: anima o modelo e vira ele para o lado do golpe
+      if (fx.owner && fx.anim) {
+        const hero = this.players.get(fx.owner);
+        if (hero) {
+          hero.model.attack?.(fx.anim);
+          if (fx.angle !== undefined) {
+            hero.faceAngle = Math.atan2(Math.cos(fx.angle), Math.sin(fx.angle));
+            hero.faceUntil = this.clock.elapsedTime + 0.35;
+          }
+        }
+      }
       switch (fx.kind) {
+        case "golpe":
+          this.effects.slash(pos, fx.angle ?? 0, radius * 1.15);
+          break;
+        case "giro":
+          this.effects.slash(pos, fx.angle ?? 0, radius, 0xfff3c4, Math.PI * 2, 0.35);
+          this.effects.ring(pos, 0xffffff, radius, 0.35);
+          if (near) this.shake(0.25);
+          break;
+        case "investida":
+          this.effects.dash(pos);
+          this.effects.burst(pos, 0xd7ccc8, 14, 8);
+          break;
+        case "rolamento":
+          this.effects.smoke(pos, radius);
+          break;
+        case "linha":
+          this.effects.lineWarning(pos, fx.angle ?? 0, (fx.length ?? 200) * S, (fx.radius ?? 20) * S, fx.delay ?? 0.7);
+          break;
+        case "bau":
+          this.effects.chestOpen(pos, radius);
+          break;
         case "explosao":
           this.effects.explosion(pos, radius);
           break;
@@ -258,9 +348,14 @@ export class Game {
     for (const [id, tr] of map) {
       if (seen.has(id)) continue;
       onRemove?.(tr);
-      this.scene.remove(tr.model.root);
-      tr.model.dispose();
       map.delete(id);
+      const linger = tr.model.die?.() ?? 0;
+      if (linger > 0 && this.dying.length < 60) {
+        this.dying.push({ model: tr.model, left: linger });
+      } else {
+        this.scene.remove(tr.model.root);
+        tr.model.dispose();
+      }
     }
   }
 
@@ -285,7 +380,10 @@ export class Game {
         pos.y += (tr.target.y - pos.y) * Math.min(1, k * 1.6);
         pos.z += dz * k;
         const speed = Math.hypot(dx, dz) * 14;
-        if (speed > 0.3) {
+        if (tr.faceUntil !== undefined && tr.faceUntil > t) {
+          tr.heading = lerpAngle(tr.heading, tr.faceAngle!, 0.45);
+          tr.model.root.rotation.y = tr.heading;
+        } else if (speed > 0.3) {
           tr.heading = lerpAngle(tr.heading, Math.atan2(dx, dz), turn);
           tr.model.root.rotation.y = tr.heading;
         }
@@ -298,19 +396,55 @@ export class Game {
       const p = me.model.root.position;
       this.camTarget.lerp(new THREE.Vector3(p.x, 0, p.z), 1 - Math.exp(-dt * 8)); // câmera não pula junto
     }
-    this.camera.position.copy(this.camTarget).add(CAMERA_OFFSET);
-    this.camera.lookAt(this.camTarget.x, 0.8, this.camTarget.z);
+    const fx = Math.sin(this.camYaw); // "frente" da câmera no chão (x, z)
+    const fz = -Math.cos(this.camYaw);
+    const zk = 1 - Math.exp(-dt * ZOOM_SMOOTH);
+    this.backZoom += (this.backZoomTarget - this.backZoom) * zk;
+    this.topZoom += (this.topZoomTarget - this.topZoom) * zk;
+    if (this.camMode === "costas") {
+      const p = me?.model.root.position;
+      const headY = BACK_HEIGHT + (p ? p.y * 0.5 : 0); // acompanha um pouco o pulo
+      const flat = Math.cos(this.camPitch) * this.backZoom;
+      this.camera.position.set(
+        this.camTarget.x - fx * flat,
+        headY + Math.sin(this.camPitch) * this.backZoom,
+        this.camTarget.z - fz * flat,
+      );
+      this.camera.lookAt(this.camTarget.x + fx * LOOK_AHEAD, headY, this.camTarget.z + fz * LOOK_AHEAD);
+    } else {
+      // câmera de cima: mesma altura/distância de sempre, girada pelo yaw em volta do herói
+      const back = CAMERA_OFFSET.z * this.topZoom;
+      this.camera.position.set(this.camTarget.x - fx * back, CAMERA_OFFSET.y * this.topZoom, this.camTarget.z - fz * back);
+      this.camera.lookAt(this.camTarget.x, 0.8, this.camTarget.z);
+    }
     if (this.shakeAmount > 0.01) {
       // tremida de câmera
       this.camera.position.x += (Math.random() - 0.5) * this.shakeAmount;
       this.camera.position.y += (Math.random() - 0.5) * this.shakeAmount;
       this.shakeAmount *= Math.exp(-dt * 9);
     }
-    this.stage.follow(this.camTarget.x, this.camTarget.z);
+    // sombras centradas onde a câmera olha (na 3ª pessoa, um pouco à frente)
+    const ahead = this.camMode === "costas" ? 12 : 0;
+    this.stage.follow(this.camTarget.x + fx * ahead, this.camTarget.z + fz * ahead);
     this.stage.update(t);
+
+    // monstros morrendo: termina a animação, afunda no chão e some
+    this.dying = this.dying.filter((d) => {
+      d.left -= dt;
+      d.model.animate(t, dt, 0);
+      if (d.left < 0.3) d.model.root.position.y -= dt * 2;
+      if (d.left > 0) return true;
+      this.scene.remove(d.model.root);
+      d.model.dispose();
+      return false;
+    });
 
     this.effects.update(dt);
     this.hud.update(this.snapshot, this.myId);
+    const meState = this.snapshot?.players.find((p) => p.id === this.myId);
+    const nearChest =
+      meState?.alive && (this.snapshot?.chests ?? []).some((c) => !c.open && Math.hypot(c.x - meState.x, c.y - meState.y) < 75);
+    this.hud.prompt(nearChest ? "F · abrir baú" : null);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -318,13 +452,121 @@ export class Game {
     this.shakeAmount = Math.min(1.5, Math.max(this.shakeAmount, amount));
   }
 
+  // ---------- câmera ----------
+
+  private setupCameraControls(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    // na 3ª pessoa o mouse fica "preso" no jogo e girar o mouse gira a câmera.
+    // Esc solta o mouse; clicar na tela prende de novo.
+    canvas.addEventListener("click", () => this.lockMouse());
+    // botão esquerdo = Q, direito = E (habilidades); o mouse também mira
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 1) e.preventDefault(); // sem o "auto-scroll" do navegador na rodinha
+    });
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.button === 1) {
+        this.middleDown = true; // rodinha apertada: arrastar gira a câmera (nas duas câmeras)
+        e.preventDefault();
+      }
+      if (e.button === 0) this.keys.virtual.q = true;
+      if (e.button === 2) this.keys.virtual.e = true;
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (e.button === 1) this.middleDown = false;
+      if (e.button === 0) this.keys.virtual.q = false;
+      if (e.button === 2) this.keys.virtual.e = false;
+    });
+    window.addEventListener("mousemove", (e) => {
+      this.mouseNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    });
+    document.addEventListener("pointerlockchange", () => {
+      const locked = document.pointerLockElement === canvas;
+      if (!locked && this.camMode === "costas") this.hud.notice("🖱️ Clique na tela para voltar a girar a câmera com o mouse");
+    });
+    // scroll = zoom progressivo (nos dois modos). Em cima de painel com rolagem, rola o painel.
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        if ((e.target as HTMLElement)?.closest?.(".inv, .panel")) return;
+        const f = Math.exp(e.deltaY * ZOOM_SPEED);
+        if (this.camMode === "costas") {
+          this.backZoomTarget = Math.min(BACK_ZOOM_MAX, Math.max(BACK_ZOOM_MIN, this.backZoomTarget * f));
+        } else {
+          this.topZoomTarget = Math.min(TOP_ZOOM_MAX, Math.max(TOP_ZOOM_MIN, this.topZoomTarget * f));
+        }
+      },
+      { passive: true },
+    );
+    window.addEventListener("mousemove", (e) => {
+      const locked = this.camMode === "costas" && document.pointerLockElement === canvas;
+      if (!locked && !this.middleDown) return;
+      this.camYaw += e.movementX * MOUSE_SENS;
+      this.camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, this.camPitch + e.movementY * MOUSE_SENS));
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "KeyV" && !e.repeat) this.toggleCamera();
+    });
+  }
+
+  private canvas: HTMLCanvasElement | null = null;
+  private mouseNdc = new THREE.Vector2(0, 0);
+  private middleDown = false;
+  private raycaster = new THREE.Raycaster();
+  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private lastSend = 0;
+
+  // direção da mira em radianos no mapa (cos, sin) = (x, y)
+  private aimAngle() {
+    if (this.camMode === "costas") return Math.atan2(-Math.cos(this.camYaw), Math.sin(this.camYaw));
+    const me = this.players.get(this.myId);
+    if (!me) return 0;
+    this.raycaster.setFromCamera(this.mouseNdc, this.camera);
+    const hit = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.groundPlane, hit)) return 0;
+    const p = me.model.root.position;
+    return Math.atan2(hit.z - p.z, hit.x - p.x);
+  }
+
+  private lockMouse() {
+    if (this.camMode !== "costas" || !this.canvas || document.pointerLockElement === this.canvas) return;
+    try {
+      void Promise.resolve(this.canvas.requestPointerLock?.()).catch(() => {});
+    } catch {
+      // navegador pode recusar sem um clique; aí o clique na tela resolve
+    }
+  }
+
+  private toggleCamera() {
+    this.camMode = this.camMode === "topo" ? "costas" : "topo";
+    try {
+      localStorage.setItem("camera", this.camMode);
+    } catch {
+      // sem localStorage: só não lembra a escolha
+    }
+    if (this.camMode === "topo") {
+      if (document.pointerLockElement) document.exitPointerLock();
+      this.hud.notice("🎥 Câmera de cima · segure a rodinha do mouse e arraste para girar");
+    } else {
+      this.lockMouse();
+      this.hud.notice("🎥 Câmera atrás: gire com o mouse · scroll = zoom · Esc solta o mouse · V volta");
+    }
+  }
+
   private sendInput() {
     if (!this.myId) return;
-    const input = this.keys.state();
-    const key = JSON.stringify(input);
-    if (key !== this.lastInput) {
+    // yaw arredondado (~1°) para não mandar mensagem a cada pixel de mouse
+    const yaw = Math.round(this.camYaw * 60) / 60; // as duas câmeras podem estar giradas
+    const aim = Math.round(this.aimAngle() * 50) / 50;
+    const buttons = { ...this.keys.state(), yaw };
+    const key = JSON.stringify(buttons);
+    const now = performance.now();
+    // botões mudaram = manda já; só a mira mudou = no máximo ~16x por segundo
+    if (key !== this.lastInput || (aim !== this.lastAim && now - this.lastSend > 60)) {
       this.lastInput = key;
-      this.socket.emit("input", input);
+      this.lastAim = aim;
+      this.lastSend = now;
+      this.socket.emit("input", { ...buttons, aim });
     }
   }
 }

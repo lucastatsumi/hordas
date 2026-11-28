@@ -57,6 +57,50 @@ export const SPELL_INFO: Record<SpellId, { name: string; icon: string; desc: str
 
 // ---------- estado enviado ----------
 
+// ---------- heróis (visual; por enquanto todos têm os mesmos atributos) ----------
+
+export type HeroId = "cavaleiro" | "barbaro" | "maga" | "ladina" | "encapuzado";
+
+// classe = jeito de lutar (kit de habilidades). Cada herói usa o kit da sua classe.
+export type HeroClass = "guerreiro" | "mago" | "ladino";
+
+export const HEROES: { id: HeroId; name: string; icon: string; desc: string; cls: HeroClass }[] = [
+  { id: "cavaleiro", name: "Cavaleiro", icon: "🛡️", desc: "Espada e escudo, luta de perto", cls: "guerreiro" },
+  { id: "maga", name: "Maga", icon: "🔮", desc: "Magias de longe, frágil", cls: "mago" },
+  { id: "ladina", name: "Ladina", icon: "🗡️", desc: "Adagas rápidas, muito ágil", cls: "ladino" },
+  { id: "barbaro", name: "Bárbaro", icon: "🪓", desc: "Força bruta das montanhas", cls: "guerreiro" },
+  { id: "encapuzado", name: "Encapuzado", icon: "🏹", desc: "Caçador das sombras", cls: "ladino" },
+];
+export const heroClass = (h: HeroId): HeroClass => HEROES.find((x) => x.id === h)?.cls ?? "guerreiro";
+
+export const CLASS_INFO: Record<HeroClass, { name: string }> = {
+  guerreiro: { name: "Guerreiro" },
+  mago: { name: "Mago" },
+  ladino: { name: "Ladino" },
+};
+
+// habilidades de cada classe: ataque básico (automático) + Q e E (você aciona e mira com o mouse)
+export type AbilityKey = "basic" | "q" | "e";
+export const HERO_KITS: Record<HeroClass, Record<AbilityKey, { name: string; icon: string; desc: string }>> = {
+  guerreiro: {
+    basic: { name: "Golpe", icon: "⚔️", desc: "Corte curto na frente, empurra os inimigos" },
+    q: { name: "Investida", icon: "🐎", desc: "Avança na direção da mira, ferindo quem estiver no caminho" },
+    e: { name: "Redemoinho", icon: "🌀", desc: "Gira a arma: dano em volta e empurrão forte" },
+  },
+  mago: {
+    basic: { name: "Orbe Arcano", icon: "✨", desc: "Dispara no inimigo mais perto" },
+    q: { name: "Bola de Fogo", icon: "🔥", desc: "Lança na direção da mira; explode em área" },
+    e: { name: "Nova Glacial", icon: "❄️", desc: "Onda de gelo: dano e congela em volta" },
+  },
+  ladino: {
+    basic: { name: "Adagas", icon: "🗡️", desc: "Arremessa adagas rápidas de alcance médio" },
+    q: { name: "Rolamento", icon: "💨", desc: "Rola na direção da mira, invulnerável, e solta fumaça" },
+    e: { name: "Leque de Lâminas", icon: "🌟", desc: "Lâminas para todos os lados" },
+  },
+};
+export const DEFAULT_HERO: HeroId = "cavaleiro";
+export const isHeroId = (v: unknown): v is HeroId => HEROES.some((h) => h.id === v);
+
 // ---------- super magia ----------
 
 export const ULT_MAX = 100;
@@ -70,10 +114,44 @@ export interface InputState {
   jump: boolean;
   dash: boolean;
   ult: boolean;
+  // ângulo da câmera em radianos (câmera em 3ª pessoa). 0 = W anda para cima no mapa.
+  // Opcional: sem ele o movimento é o de sempre.
+  yaw?: number;
+  q?: boolean; // habilidade Q
+  e?: boolean; // habilidade E
+  interact?: boolean; // F: abrir baú
+  aim?: number; // direção da mira em radianos no mapa: (cos, sin) = (x, y). Sem ela, usa a direção que anda
 }
 
+// ---------- equipamentos ----------
+
+// tipo do item (onde ele pode ser equipado)
+export type ItemSlot = "arma" | "secundaria" | "cabeca" | "peito" | "luvas" | "botas" | "amuleto" | "anel";
+// lugares no corpo (anel tem 2)
+export type EquipSlot = Exclude<ItemSlot, "anel"> | "anel1" | "anel2";
+
+export const EQUIP_SLOTS: EquipSlot[] = ["arma", "secundaria", "cabeca", "peito", "luvas", "botas", "amuleto", "anel1", "anel2"];
+
+export const SLOT_INFO: Record<EquipSlot, { label: string; icon: string; accepts: ItemSlot }> = {
+  arma: { label: "Arma principal", icon: "🪄", accepts: "arma" },
+  secundaria: { label: "Arma secundária", icon: "🛡️", accepts: "secundaria" },
+  cabeca: { label: "Cabeça", icon: "🎩", accepts: "cabeca" },
+  peito: { label: "Peito", icon: "🧥", accepts: "peito" },
+  luvas: { label: "Luvas", icon: "🧤", accepts: "luvas" },
+  botas: { label: "Botas", icon: "👢", accepts: "botas" },
+  amuleto: { label: "Amuleto", icon: "📿", accepts: "amuleto" },
+  anel1: { label: "Anel 1", icon: "💍", accepts: "anel" },
+  anel2: { label: "Anel 2", icon: "💍", accepts: "anel" },
+};
+
+export const BAG_SIZE = 12;
+
 export interface ItemState {
+  id: number;
   name: string;
+  slot: ItemSlot;
+  model?: string; // modelo 3D (client/public/models/items/<model>.glb) para o chão e o ícone
+  cls?: HeroClass; // classe ideal: equipado por ela, os bônus valem +25%
   rarity: Rarity;
   bonuses: Partial<Stats>;
 }
@@ -81,6 +159,7 @@ export interface ItemState {
 export interface PlayerState {
   id: string;
   name: string;
+  hero: HeroId;
   x: number;
   y: number;
   z: number; // altura do pulo (px)
@@ -92,11 +171,15 @@ export interface PlayerState {
   alive: boolean;
   stats: Stats;
   spells: Partial<Record<SpellId, number>>;
-  items: ItemState[];
+  equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado
+  bag: ItemState[]; // mochila (até BAG_SIZE)
   ult: number; // carga da super magia (0..ULT_MAX)
   ultActive: boolean;
   dashReady: number; // 0..1 (1 = pronto)
+  abilityQ: number; // 0..1 (1 = pronta)
+  abilityE: number;
   dashing: boolean;
+  respawnIn: number; // segundos até renascer no acampamento (0 = vivo)
 }
 
 export interface EnemyState {
@@ -118,6 +201,15 @@ export interface BossState {
   maxHp: number;
 }
 
+// baú no mapa: tier 1 = madeira, 2 = reforçado, 3 = dourado (loot melhor nas áreas perigosas)
+export interface ChestState {
+  id: number;
+  x: number;
+  y: number;
+  tier: 1 | 2 | 3;
+  open: boolean;
+}
+
 export interface EnemyShotState {
   id: number;
   kind: "esporo" | "pedra";
@@ -127,7 +219,7 @@ export interface EnemyShotState {
 
 export interface ProjectileState {
   id: number;
-  kind: "arcano" | "fogo";
+  kind: "arcano" | "fogo" | "adaga";
   x: number;
   y: number;
 }
@@ -149,17 +241,23 @@ export interface DropState {
   id: number;
   kind: "item" | "pocao";
   rarity?: Rarity;
+  model?: string; // modelo 3D do item (ver ItemState.model)
   x: number;
   y: number;
 }
 
 // efeitos de um tick só (explosão, raio caindo, etc.)
 export interface FxEvent {
-  kind: "explosao" | "raio" | "nova" | "meteoro" | "aviso" | "impacto" | "dash" | "ult";
+  kind: "explosao" | "raio" | "nova" | "meteoro" | "aviso" | "impacto" | "dash" | "ult" | "golpe" | "giro" | "investida" | "rolamento" | "lancar" | "linha" | "bau";
   x: number;
   y: number;
   radius?: number;
   delay?: number; // "aviso": segundos até o impacto
+  owner?: string; // jogador que fez (para tocar a animação de ataque dele)
+  angle?: number; // direção do golpe em radianos no mapa
+  anim?: AbilityKey; // qual habilidade (basic/q/e) — o cliente escolhe a animação
+  enemyId?: number; // monstro que está atacando (para a animação de ataque dele)
+  length?: number; // "linha": comprimento do aviso de investida (px)
 }
 
 // mensagens (loot, magia nova). playerId "*" = para todos
@@ -177,6 +275,7 @@ export interface Snapshot {
   gems: GemState[];
   orbs: OrbState[];
   drops: DropState[];
+  chests: ChestState[];
   enemyShots: EnemyShotState[];
   boss: BossState | null;
   fx: FxEvent[];
@@ -185,8 +284,11 @@ export interface Snapshot {
 
 // Eventos que o CLIENTE manda para o SERVIDOR
 export interface ClientToServer {
-  join: (name: string) => void;
+  join: (name: string, hero?: HeroId) => void;
   input: (input: InputState) => void;
+  equip: (itemId: number, slot?: EquipSlot) => void; // da mochila para o corpo (troca se ocupado)
+  unequip: (slot: EquipSlot) => void; // do corpo para a mochila
+  discard: (itemId: number) => void; // joga fora um item da mochila
 }
 
 // Eventos que o SERVIDOR manda para o CLIENTE

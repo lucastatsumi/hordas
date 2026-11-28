@@ -1,19 +1,51 @@
 // Dono: Amigo C (cliente / UI) — HUD em HTML por cima do 3D
 import "./hud.css";
 import {
+  BAG_SIZE,
+  CLASS_INFO,
+  HERO_KITS,
+  heroClass,
+  EQUIP_SLOTS,
   MAX_SPELL_LEVEL,
+  SLOT_INFO,
   RARITY_INFO,
   SPELL_INFO,
   STAT_INFO,
   ULT_INFO,
   ULT_MAX,
   formatBonuses,
+  type EquipSlot,
+  type ItemState,
+  type PlayerState,
   type Rarity,
   type Snapshot,
   type SpellId,
   type StatKey,
 } from "../../../shared/src/protocol";
 import type { VirtualButton } from "../input";
+import { itemIcon } from "../render/icons";
+
+// ações do inventário que o HUD pede (o Game manda para o servidor)
+export type InventoryAction =
+  | { kind: "equip"; itemId: number; slot?: EquipSlot }
+  | { kind: "unequip"; slot: EquipSlot }
+  | { kind: "discard"; itemId: number };
+
+// slot do corpo onde um item da mochila entraria (para comparar)
+function targetSlot(me: PlayerState, item: ItemState): EquipSlot {
+  if (item.slot !== "anel") return item.slot;
+  if (!me.equipment.anel1) return "anel1";
+  if (!me.equipment.anel2) return "anel2";
+  return "anel1";
+}
+
+const slotOf = (it: ItemState) => SLOT_INFO[it.slot === "anel" ? "anel1" : it.slot];
+
+// imagem 3D do item (se tiver modelo) ou o emoji do lugar
+function iconHtml(it: ItemState) {
+  const url = itemIcon(it.model);
+  return url ? `<img class="ico-img" src="${url}" alt="">` : slotOf(it).icon;
+}
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -22,8 +54,16 @@ export class Hud {
   private last: Record<string, string> = {};
   private hurtTimer = 0;
   private panelOpen = window.innerWidth > 900;
+  private invOpen = false;
+  // item selecionado no inventário: um slot do corpo ou um item da mochila
+  private selected: { slot: EquipSlot } | { itemId: number } | null = null;
+  private me: PlayerState | null = null;
 
-  constructor(parent: HTMLElement, onButton: (button: VirtualButton, down: boolean) => void) {
+  constructor(
+    parent: HTMLElement,
+    onButton: (button: VirtualButton, down: boolean) => void,
+    private onInventory: (action: InventoryAction) => void,
+  ) {
     this.el = document.createElement("div");
     this.el.id = "hud";
     this.el.innerHTML = `
@@ -35,16 +75,34 @@ export class Hud {
       <div class="panel">
         <div class="panel-title">STATUS <span class="key">C</span></div>
         <div class="stats"></div>
-        <div class="panel-title items-title">ITENS</div>
+        <div class="panel-title items-title">EQUIPADOS</div>
         <div class="items"></div>
       </div>
-      <button class="panel-toggle" type="button">📜 Status</button>
+      <div class="inv">
+        <div class="panel-title">🎒 INVENTÁRIO <span class="key">I</span><button class="inv-close" type="button">✕</button></div>
+        <div class="inv-slots"></div>
+        <div class="panel-title inv-bag-title">MOCHILA</div>
+        <div class="inv-bag"></div>
+        <div class="inv-detail"></div>
+      </div>
+      <div class="toggles">
+        <button class="panel-toggle" type="button">📜 Status</button>
+        <button class="inv-toggle" type="button">🎒 Inventário</button>
+      </div>
       <div class="spells"></div>
       <div class="boss"><div class="boss-name"></div><div class="boss-bar"><div class="boss-fill"></div></div></div>
       <div class="actions">
         <button class="act ult" data-btn="ult" type="button">
           <span class="ult-fill"></span>
           <span class="act-label">${ULT_INFO.icon}<small class="ult-text">R</small></span>
+        </button>
+        <button class="act ability ab-q" data-btn="q" type="button">
+          <span class="ab-fill"></span>
+          <span class="act-label"><span class="ab-icon"></span><small>Q</small></span>
+        </button>
+        <button class="act ability ab-e" data-btn="e" type="button">
+          <span class="ab-fill"></span>
+          <span class="act-label"><span class="ab-icon"></span><small>E</small></span>
         </button>
         <button class="act dash" data-btn="dash" type="button">
           <span class="dash-fill"></span>
@@ -54,9 +112,10 @@ export class Hud {
       </div>
       <div class="feed"></div>
       <div class="center">Conectando...</div>
+      <div class="prompt"></div>
       <div class="toast"></div>
       <div class="vignette"></div>
-      <div class="hint">WASD andar · ESPAÇO pular · SHIFT dash · R super magia (quando a barra encher) · C status</div>
+      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · F abrir baú · I inventário · V câmera · rodinha apertada + arrastar = girar</div>
     `;
     parent.appendChild(this.el);
     setTimeout(() => this.q(".hint")?.remove(), 10000);
@@ -71,10 +130,123 @@ export class Hud {
     }
 
     this.q(".panel-toggle").addEventListener("click", () => this.togglePanel());
+    this.q(".inv-toggle").addEventListener("click", () => this.toggleInventory());
+    this.q(".inv-close").addEventListener("click", () => this.toggleInventory(false));
     window.addEventListener("keydown", (e) => {
-      if (e.code === "KeyC" && !e.repeat) this.togglePanel();
+      if (e.repeat) return;
+      if (e.code === "KeyC") this.togglePanel();
+      if (e.code === "KeyI") this.toggleInventory();
+      if (e.code === "Escape" && this.invOpen) this.toggleInventory(false);
+    });
+
+    // cliques no inventário (um listener só, porque o HTML é refeito quando os itens mudam)
+    const inv = this.q(".inv");
+    inv.addEventListener("click", (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>("[data-slot],[data-item],[data-action]");
+      if (!t) return;
+      if (t.dataset.action) this.runAction(t.dataset.action);
+      else if (t.dataset.slot) this.select({ slot: t.dataset.slot as EquipSlot });
+      else if (t.dataset.item) this.select({ itemId: Number(t.dataset.item) });
+    });
+    // duplo clique: equipa / desequipa direto
+    inv.addEventListener("dblclick", (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>("[data-slot],[data-item]");
+      if (t?.dataset.slot) this.onInventory({ kind: "unequip", slot: t.dataset.slot as EquipSlot });
+      else if (t?.dataset.item) this.onInventory({ kind: "equip", itemId: Number(t.dataset.item) });
+      else return;
+      this.selected = null;
     });
     this.applyPanel();
+  }
+
+  private toggleInventory(open = !this.invOpen) {
+    this.invOpen = open;
+    if (open && document.pointerLockElement) document.exitPointerLock(); // solta o mouse para clicar nos itens
+    this.selected = null;
+    this.q(".inv").classList.toggle("open", open);
+    this.q(".inv-toggle").classList.toggle("on", open);
+    if (open && this.me) this.renderInventory(this.me);
+  }
+
+  private select(sel: { slot: EquipSlot } | { itemId: number }) {
+    const cur = this.selected;
+    const same =
+      !!cur &&
+      (("slot" in sel && "slot" in cur && sel.slot === cur.slot) ||
+        ("itemId" in sel && "itemId" in cur && sel.itemId === cur.itemId));
+    this.selected = same ? null : sel;
+    if (this.me) this.renderInventory(this.me);
+  }
+
+  private runAction(action: string) {
+    const sel = this.selected;
+    if (!sel) return;
+    if (action === "unequip" && "slot" in sel) this.onInventory({ kind: "unequip", slot: sel.slot });
+    if (action === "equip" && "itemId" in sel) this.onInventory({ kind: "equip", itemId: sel.itemId });
+    if (action === "discard" && "itemId" in sel) this.onInventory({ kind: "discard", itemId: sel.itemId });
+    this.selected = null;
+  }
+
+  private itemCard(it: ItemState) {
+    const r = RARITY_INFO[it.rarity];
+    const where = slotOf(it).label.replace(" 1", "");
+    const mine = this.me && it.cls && it.cls === heroClass(this.me.hero);
+    const cls = it.cls ? `<small class="${mine ? "cls-ok" : "cls"}">${mine ? "⭐ Ideal para você: +25% nos bônus" : `Ideal para ${CLASS_INFO[it.cls].name}`}</small>` : "";
+    const img = itemIcon(it.model);
+    return `<div class="item" style="--c:${r.css}">${img ? `<img class="item-img" src="${img}" alt="">` : ""}<b>${esc(it.name)}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small>${cls}</div>`;
+  }
+
+  // compara o item da mochila com o que está no lugar dele
+  private compare(next: ItemState, current: ItemState | undefined) {
+    const keys = new Set([...Object.keys(next.bonuses), ...Object.keys(current?.bonuses ?? {})] as StatKey[]);
+    const rows = [...keys].map((k) => {
+      const diff = (next.bonuses[k] ?? 0) - (current?.bonuses[k] ?? 0);
+      const num = k === "regen" ? diff.toFixed(1) : `${Math.round(diff)}`;
+      const cls = diff > 0 ? "up" : diff < 0 ? "down" : "";
+      const arrow = diff > 0 ? "▲" : diff < 0 ? "▼" : "=";
+      return `<span class="${cls}">${arrow} ${diff > 0 ? "+" : ""}${num} ${STAT_INFO[k].label}</span>`;
+    });
+    const head = current ? `Comparado com: ${esc(current.name)}` : "Lugar vazio";
+    return `<div class="cmp"><small>${head}</small>${rows.join("")}</div>`;
+  }
+
+  private renderInventory(me: PlayerState) {
+    const cur = this.selected;
+    const slots = EQUIP_SLOTS.map((slot) => {
+      const it = me.equipment[slot];
+      const info = SLOT_INFO[slot];
+      const sel = cur && "slot" in cur && cur.slot === slot ? " sel" : "";
+      const style = it ? ` style="--c:${RARITY_INFO[it.rarity].css}"` : "";
+      return `<button type="button" class="inv-slot${it ? " full" : ""}${sel}" data-slot="${slot}"${style} title="${info.label}"><span class="ico">${it ? iconHtml(it) : info.icon}</span><span class="lbl"><small>${info.label}</small>${it ? esc(it.name) : "—"}</span></button>`;
+    }).join("");
+
+    const bag = Array.from({ length: BAG_SIZE }, (_, i) => {
+      const it = me.bag[i];
+      if (!it) return `<div class="inv-cell"></div>`;
+      const sel = cur && "itemId" in cur && cur.itemId === it.id ? " sel" : "";
+      return `<button type="button" class="inv-cell full${sel}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(it.name)}">${iconHtml(it)}</button>`;
+    }).join("");
+
+    let detail = `<div class="empty">Clique num item para ver detalhes. Duplo clique equipa / desequipa.</div>`;
+    if (cur && "slot" in cur) {
+      const it = me.equipment[cur.slot];
+      detail = it
+        ? `${this.itemCard(it)}<div class="inv-actions"><button type="button" data-action="unequip">Desequipar</button></div>`
+        : `<div class="empty">${SLOT_INFO[cur.slot].label}: vazio</div>`;
+    } else if (cur && "itemId" in cur) {
+      const it = me.bag.find((b) => b.id === cur.itemId);
+      if (it) {
+        const current = me.equipment[targetSlot(me, it)];
+        detail = `${this.itemCard(it)}${this.compare(it, current)}<div class="inv-actions"><button type="button" data-action="equip">${current ? "Trocar" : "Equipar"}</button><button type="button" class="danger" data-action="discard">Descartar</button></div>`;
+      } else {
+        this.selected = null;
+      }
+    }
+
+    this.set(".inv-slots", "html", slots);
+    this.set(".inv-bag-title", "text", `MOCHILA (${me.bag.length}/${BAG_SIZE})`);
+    this.set(".inv-bag", "html", bag);
+    this.set(".inv-detail", "html", detail);
   }
 
   private q(sel: string) {
@@ -113,6 +285,7 @@ export class Hud {
 
   update(s: Snapshot | null, myId: string) {
     const me = s?.players.find((p) => p.id === myId);
+    this.me = me ?? null;
     if (!s || !me) {
       this.set(".center", "text", "Conectando...");
       return;
@@ -125,7 +298,7 @@ export class Hud {
     this.set(".hp-fill", "width", `${(me.hp / me.maxHp) * 100}%`);
     this.set(".hp-text", "text", `${Math.ceil(me.hp)} / ${Math.round(me.maxHp)}`);
     this.set(".players", "text", s.players.map((p) => (p.alive ? "" : "💀 ") + p.name).join("\n"));
-    this.set(".center", "text", me.alive ? "" : "Você caiu! A rodada reinicia quando todos caírem...");
+    this.set(".center", "text", me.alive ? "" : `Você caiu! Voltando ao acampamento em ${me.respawnIn} s...`);
 
     // super magia
     const ultPct = (me.ult / ULT_MAX) * 100;
@@ -134,6 +307,17 @@ export class Hud {
     this.set(".ult-text", "text", me.ultActive ? "ATIVA!" : ultReady ? "PRONTO! R" : `${Math.floor(ultPct)}%`);
     this.toggle(".ult", "ready", ultReady && !me.ultActive);
     this.toggle(".ult", "active", me.ultActive);
+
+    // habilidades Q/E do kit do herói
+    const kit = HERO_KITS[heroClass(me.hero)];
+    this.set(".ab-q .ab-icon", "text", kit.q.icon);
+    this.set(".ab-e .ab-icon", "text", kit.e.icon);
+    this.q(".ab-q").title = `${kit.q.name}: ${kit.q.desc}`;
+    this.q(".ab-e").title = `${kit.e.name}: ${kit.e.desc}`;
+    this.set(".ab-q .ab-fill", "height", `${me.abilityQ * 100}%`);
+    this.set(".ab-e .ab-fill", "height", `${me.abilityE * 100}%`);
+    this.toggle(".ab-q", "ready", me.abilityQ >= 1);
+    this.toggle(".ab-e", "ready", me.abilityE >= 1);
 
     // dash
     this.set(".dash-fill", "height", `${me.dashReady * 100}%`);
@@ -155,22 +339,18 @@ export class Hud {
         .join(""),
     );
 
-    // itens (mais recentes primeiro)
-    this.set(".items-title", "text", `ITENS (${me.items.length})`);
+    // equipados (resumo no painel de status)
+    const equipped = EQUIP_SLOTS.map((slot) => me.equipment[slot]).filter((it): it is ItemState => !!it);
+    this.set(".items-title", "text", `EQUIPADOS (${equipped.length}/${EQUIP_SLOTS.length})`);
     this.set(
       ".items",
       "html",
-      me.items.length === 0
-        ? `<div class="empty">Mate monstros para achar baús</div>`
-        : me.items
-            .slice()
-            .reverse()
-            .map((it) => {
-              const r = RARITY_INFO[it.rarity];
-              return `<div class="item" style="--c:${r.css}"><b>${esc(it.name)}</b><small>${r.label} · ${formatBonuses(it.bonuses)}</small></div>`;
-            })
-            .join(""),
+      equipped.length === 0
+        ? `<div class="empty">Mate monstros para achar itens · I abre o inventário</div>`
+        : equipped.map((it) => this.itemCard(it)).join(""),
     );
+    this.set(".inv-toggle", "text", me.bag.length ? `🎒 Inventário (${me.bag.length})` : "🎒 Inventário");
+    if (this.invOpen) this.renderInventory(me);
 
     // barra de magias
     this.set(
@@ -185,6 +365,12 @@ export class Hud {
         })
         .join(""),
     );
+  }
+
+  // aviso de interação no meio da tela ("F · abrir baú")
+  prompt(text: string | null) {
+    this.set(".prompt", "text", text ?? "");
+    this.toggle(".prompt", "show", !!text);
   }
 
   levelUp(level: number) {

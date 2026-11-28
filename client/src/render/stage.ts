@@ -1,5 +1,16 @@
 // Dono: Amigo C (cenário 3D)
 import * as THREE from "three";
+import {
+  VILLAGE,
+  addBossLairs,
+  addCamp,
+  addSceneryBorderRocks,
+  addSceneryBushes,
+  addSceneryRockClusters,
+  addSceneryTrees,
+  addVillage,
+  hasScenery,
+} from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
@@ -57,9 +68,16 @@ export function createStage(scene: THREE.Scene): Stage {
 
   const rand = rng(1337);
   addForest(scene, rand, pad);
-  addBorderRocks(scene, rand);
+  if (hasScenery()) addSceneryBorderRocks(scene, rand, W, H);
+  else addBorderRocks(scene, rand);
   addDecor(scene, rand);
   const animated = addProps(scene, rng(4242));
+  if (hasScenery()) {
+    // cenário medieval (.glb): acampamento no centro e vila fora do mapa
+    animated.push(...addCamp(scene, rng(77), W / 2, H / 2));
+    addVillage(scene, rng(99), W / 2);
+    addBossLairs(scene, rng(55), W, H);
+  }
 
   return {
     follow(x, z) {
@@ -248,10 +266,12 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     });
   }
 
-  // --- cristais brilhantes ---
+  // --- cristais brilhantes (com os modelos .glb: montinhos de pedra com flores) ---
   const crystalGeo = new THREE.OctahedronGeometry(1, 0);
   const crystalColors = [0x7c4dff, 0x18ffff, 0xff4081];
-  for (const [cx, cz] of scatter(rand, 12, 12, taken)) {
+  const crystalSpots = scatter(rand, 12, 12, taken);
+  if (hasScenery()) addSceneryRockClusters(scene, rand, crystalSpots);
+  for (const [cx, cz] of hasScenery() ? [] : crystalSpots) {
     const c = crystalColors[Math.floor(rand() * crystalColors.length)];
     const mat = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.1, flatShading: true, transparent: true, opacity: 0.9 });
     const group = new THREE.Group();
@@ -282,7 +302,8 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const n = 2 + Math.floor(rand() * 4);
     for (let i = 0; i < n; i++) treePositions.push([cx + (rand() - 0.5) * 7, cz + (rand() - 0.5) * 7, 0.6 + rand() * 0.6]);
   }
-  addTrees(scene, rand, treePositions);
+  if (hasScenery()) addSceneryTrees(scene, rand, treePositions);
+  else addTrees(scene, rand, treePositions);
 
   // --- troncos caídos ---
   const trunkGeo = new THREE.CylinderGeometry(0.35, 0.4, 1, 8);
@@ -297,7 +318,16 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   logs.castShadow = logs.receiveShadow = true;
   scene.add(logs);
 
-  // --- arbustos ---
+  // --- arbustos (com os modelos .glb: arbustos, arbustos com flores e samambaias) ---
+  if (hasScenery()) {
+    const spots: [number, number, number][] = [];
+    while (spots.length < 220) {
+      const x = rand() * W;
+      const z = rand() * H;
+      if (Math.hypot(x - W / 2, z - H / 2) >= CENTER_CLEAR) spots.push([x, z, 0.7 + rand() * 0.6]);
+    }
+    addSceneryBushes(scene, rand, spots);
+  }
   const bushes = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }),
@@ -317,7 +347,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     bushes.setColorAt(i, color.setHSL(0.26 + rand() * 0.08, 0.5, 0.25 + rand() * 0.12));
   }
   bushes.castShadow = true;
-  scene.add(bushes);
+  if (!hasScenery()) scene.add(bushes);
 
   // --- cogumelos pequenos de enfeite ---
   const capGeo = new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.28, 0);
@@ -362,6 +392,8 @@ function addForest(scene: THREE.Scene, rand: () => number, pad: number) {
     const x = -pad + rand() * (W + pad * 2);
     const z = -pad + rand() * (H + pad * 2);
     if (x > -2 && x < W + 2 && z > -2 && z < H + 2) continue;
+    // espaço livre para a vila (fora do mapa, ao norte)
+    if (hasScenery() && x > W / 2 + VILLAGE.x0 - 5 && x < W / 2 + VILLAGE.x1 + 5 && z > VILLAGE.z0 && z < VILLAGE.z1 + 3) continue;
     positions.push([x, z, 0.8 + rand() * 0.9]);
   }
   addTrees(scene, rand, positions);

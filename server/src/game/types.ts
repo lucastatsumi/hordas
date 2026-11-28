@@ -2,11 +2,12 @@
 // CONTRATO interno do servidor (A — Herculano + B — Leo).
 // Estado completo do mundo. Mudanças aqui: avise o outro dono antes.
 // =====================================================================
-import type { FxEvent, InputState, ItemState, Notice, SpellId, Stats } from "../../../shared/src/protocol";
+import type { EquipSlot, FxEvent, HeroId, InputState, ItemState, Notice, SpellId, Stats } from "../../../shared/src/protocol";
 
 export interface Player {
   id: string;
   name: string;
+  hero: HeroId; // só visual (por enquanto)
   x: number;
   y: number;
   z: number; // altura do pulo
@@ -19,6 +20,19 @@ export interface Player {
   dashCd: number;
   dashCdMax: number;
   dashHeld: boolean;
+  dashDirX: number; // direção do dash atual (Shift, Investida, Rolamento)
+  dashDirY: number;
+  basicCd: number; // recarga do ataque básico do kit
+  qCd: number;
+  qMax: number;
+  qHeld: boolean;
+  qPress: boolean; // apertou Q desde o último tick (não perde toque rápido)
+  interactPress: boolean; // apertou F (abrir baú)
+  respawnT: number; // caído: segundos até renascer no acampamento
+  ePress: boolean;
+  eCd: number;
+  eMax: number;
+  eHeld: boolean;
   invulnT: number;
   ult: number; // carga da super magia
   ultT: number; // tempo restante da super magia ativa
@@ -33,7 +47,8 @@ export interface Player {
   stats: Stats;
   spells: Partial<Record<SpellId, number>>; // magia -> nível
   cooldowns: Partial<Record<SpellId, number>>;
-  items: ItemState[];
+  equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado (soma nos stats)
+  bag: ItemState[]; // mochila: não soma nos stats
   orbAngle: number;
 }
 
@@ -45,7 +60,7 @@ export interface Enemy {
   hp: number;
   maxHp: number;
   speed: number;
-  damage: number; // dano por segundo de contato
+  damage: number; // dano do ataque (cada golpe)
   xpValue: number;
   radius: number;
   slowTimer: number;
@@ -55,6 +70,38 @@ export interface Enemy {
   attackTimer: number;
   slamTimer: number;
   slamPending: number; // < 0 = nenhum; senão segundos até a pancada
+  // IA do RPG (enemies.ts)
+  campId: number; // acampamento de onde veio (-1 = invocado, sem casa)
+  homeX: number;
+  homeY: number;
+  state: "idle" | "chase" | "windup" | "charge" | "recover" | "return";
+  stateT: number; // segundos no estado atual (ou até mudar)
+  targetId: string | null;
+  aimX: number; // direção do ataque (ou ponto de passeio quando parado)
+  aimY: number;
+  hitDone: boolean; // investida já acertou alguém
+}
+
+// grupo de monstros parado num lugar do mapa; renasce depois de limpo
+export interface Camp {
+  id: number;
+  x: number;
+  y: number;
+  zone: number;
+  members: string[];
+  elite: boolean; // o primeiro é um líder elite
+  boss: string | null; // covil de chefe (tipo do chefe)
+  alive: number[]; // ids dos monstros vivos
+  respawnAt: number; // 0 = não está esperando
+}
+
+export interface Chest {
+  id: number;
+  x: number;
+  y: number;
+  tier: 1 | 2 | 3;
+  open: boolean;
+  respawnAt: number;
 }
 
 export interface EnemyShot {
@@ -72,7 +119,7 @@ export interface EnemyShot {
 export interface Projectile {
   id: number;
   ownerId: string;
-  kind: "arcano" | "fogo";
+  kind: "arcano" | "fogo" | "adaga";
   x: number;
   y: number;
   vx: number;
@@ -104,6 +151,8 @@ export interface World {
   projectiles: Projectile[];
   gems: Gem[];
   drops: Drop[];
+  camps: Camp[];
+  chests: Chest[];
   fx: FxEvent[];
   notices: Notice[];
   elapsed: number;

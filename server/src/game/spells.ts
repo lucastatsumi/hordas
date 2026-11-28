@@ -5,6 +5,7 @@ import { ULT_MAX, type SpellId } from "../../../shared/src/protocol";
 import { removeDeadEnemies } from "./enemies";
 import { onEnemyKilled } from "./progression";
 import type { Enemy, Player, World } from "./types";
+import { updateHeroes } from "./heroes";
 
 const BASE_COOLDOWN: Record<SpellId, number> = {
   arcano: 0.5,
@@ -25,11 +26,11 @@ export function dealDamage(p: Player | undefined, e: Enemy, base: number) {
   e.hp -= base * power * (crit ? 2 : 1);
 }
 
-function enemiesInRange(world: World, x: number, y: number, range: number) {
+export function enemiesInRange(world: World, x: number, y: number, range: number) {
   return world.enemies.filter((e) => e.hp > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 < range ** 2);
 }
 
-function nearestEnemies(world: World, x: number, y: number, range: number, n: number) {
+export function nearestEnemies(world: World, x: number, y: number, range: number, n: number) {
   return enemiesInRange(world, x, y, range)
     .sort((a, b) => (a.x - x) ** 2 + (a.y - y) ** 2 - ((b.x - x) ** 2 + (b.y - y) ** 2))
     .slice(0, n);
@@ -161,6 +162,7 @@ function updateUlt(world: World, p: Player, dt: number) {
 }
 
 export function updateSpells(world: World, dt: number) {
+  updateHeroes(world, dt); // kit do herói: básico automático + Q/E
   for (const p of world.players.values()) {
     if (!p.alive) continue;
     updateUlt(world, p, dt);
@@ -182,9 +184,16 @@ export function updateProjectiles(world: World, dt: number) {
     pr.x += pr.vx * dt;
     pr.y += pr.vy * dt;
     pr.life -= dt;
-    if (pr.life <= 0) return false;
-
     const owner = world.players.get(pr.ownerId);
+    if (pr.life <= 0) {
+      // bola de fogo explode no fim do alcance mesmo sem acertar ninguém
+      if (pr.aoe > 0) {
+        for (const t of enemiesInRange(world, pr.x, pr.y, pr.aoe)) dealDamage(owner, t, pr.damage);
+        world.fx.push({ kind: "explosao", x: Math.round(pr.x), y: Math.round(pr.y), radius: pr.aoe });
+      }
+      return false;
+    }
+
     for (const e of world.enemies) {
       if (e.hp <= 0) continue;
       const hitDist = e.radius + (pr.kind === "fogo" ? 10 : 6);

@@ -114,6 +114,41 @@ export class Effects {
     });
   }
 
+  // corte em arco no chão (golpe de espada). angle = direção no mapa (cos, sin) = (x, z)
+  slash(pos: THREE.Vector3, angle: number, radius: number, color = 0xffffff, arc = Math.PI * 0.75, life = 0.22) {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    const geo = new THREE.RingGeometry(0.45, 1, 24, 1, -arc / 2, arc).rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos.x, 0.6, pos.z);
+    mesh.rotation.y = -angle;
+    this.scene.add(mesh);
+    this.fading.push({
+      obj: mesh,
+      mat,
+      life,
+      max: life,
+      step: (p) => {
+        mesh.scale.setScalar(radius * (0.7 + p * 0.4));
+        mesh.rotation.y = -angle + (p - 0.5) * 0.5; // varre um pouco, parece movimento
+        mat.opacity = 0.9 * (1 - p);
+        if (p >= 0.999) geo.dispose();
+      },
+    });
+  }
+
+  // nuvem de fumaça (rolamento da ladina)
+  smoke(pos: THREE.Vector3, radius: number) {
+    this.flash(pos, 0x9e9e9e, radius * 2.2, 0.7, 0.6);
+    this.burst(pos, 0x757575, 16, 6);
+    this.ring(pos, 0xbdbdbd, radius, 0.6);
+  }
+
   // clarão de luz que cresce e some
   flash(pos: THREE.Vector3, color: number, size: number, life = 0.3, y = 1) {
     const mat = new THREE.SpriteMaterial({
@@ -194,6 +229,41 @@ export class Effects {
   }
 
   // círculo vermelho avisando onde o chefe vai bater
+  // aviso de investida: faixa vermelha no chão na direção (angle) que o monstro vai correr
+  lineWarning(pos: THREE.Vector3, angle: number, length: number, width: number, delay: number) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.25, depthWrite: false });
+    const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0);
+    const strip = new THREE.Mesh(geo, mat);
+    strip.position.set(pos.x, 0.06, pos.z);
+    strip.rotation.y = -angle;
+    strip.scale.set(length, 1, width * 2);
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0xff5252, transparent: true, opacity: 0.4, depthWrite: false });
+    const fill = new THREE.Mesh(geo, fillMat);
+    fill.position.y = 0.01;
+    strip.add(fill);
+    this.scene.add(strip);
+    this.fading.push({
+      obj: strip,
+      mat,
+      life: delay,
+      max: delay,
+      step: (p) => {
+        fill.scale.x = Math.max(0.001, p); // enche até a hora da investida
+      },
+      onEnd: () => {
+        geo.dispose();
+        fillMat.dispose();
+      },
+    });
+  }
+
+  // baú abrindo: brilho dourado e moedinhas pulando
+  chestOpen(pos: THREE.Vector3, radius: number) {
+    this.flash(pos, 0xffd54f, radius * 1.5, 0.5, 1);
+    this.burst(pos, 0xffd54f, 22, 8);
+    this.ring(pos, 0xffe082, radius, 0.5);
+  }
+
   warning(pos: THREE.Vector3, radius: number, delay: number) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.2, depthWrite: false });
     const disc = new THREE.Mesh(discGeo, mat);

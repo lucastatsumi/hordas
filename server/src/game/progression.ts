@@ -1,7 +1,7 @@
 // Dono: Amigo B (gameplay: XP, níveis, drops)
 import { MAX_SPELL_LEVEL, RARITY_INFO, SPELL_INFO, formatBonuses, type Rarity, type SpellId } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
-import { applyItem, rollItem } from "./items";
+import { pickupItem, rollItem } from "./items";
 import { spawnEnemy } from "./enemies";
 import { addUltCharge } from "./players";
 import type { Enemy, Player, World } from "./types";
@@ -21,8 +21,8 @@ export function dropGem(world: World, x: number, y: number, value: number) {
 
 const spread = (v: number, amount: number) => v + (Math.random() - 0.5) * amount;
 
-function dropItem(world: World, x: number, y: number, minRarity: Rarity = "comum") {
-  world.drops.push({ id: world.nextId(), kind: "item", x, y, item: rollItem(minRarity) });
+export function dropItem(world: World, x: number, y: number, minRarity: Rarity = "comum") {
+  world.drops.push({ id: world.nextId(), kind: "item", x, y, item: rollItem(world, minRarity) });
 }
 
 export function onEnemyKilled(world: World, e: Enemy) {
@@ -35,14 +35,13 @@ export function onEnemyKilled(world: World, e: Enemy) {
     dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico");
     dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico");
     world.drops.push({ id: world.nextId(), kind: "pocao", x: spread(e.x, 80), y: spread(e.y, 80) });
-    world.notices.push({ playerId: "*", text: `🏆 ${e.boss} foi derrotado!`, rarity: "lendario" });
     return;
   }
 
   dropGem(world, e.x, e.y, e.xpValue);
   if (e.type === "slime_grande") {
-    spawnEnemy(world, "slime", e.x - 15, e.y);
-    spawnEnemy(world, "slime", e.x + 15, e.y);
+    spawnEnemy(world, "gosma", e.x - 15, e.y);
+    spawnEnemy(world, "gosma", e.x + 15, e.y);
   }
   if (world.drops.length >= MAX_DROPS) return;
 
@@ -87,12 +86,13 @@ export function updatePickups(world: World, dt: number) {
       p.hp = Math.min(p.stats.maxHp, p.hp + POTION_HEAL);
       world.notices.push({ playerId: p.id, text: `🧪 Poção de vida +${POTION_HEAL}` });
     } else if (d.item) {
-      applyItem(p, d.item);
+      const result = pickupItem(p, d.item);
       const label = RARITY_INFO[d.item.rarity].label;
+      const where = result === "equipado" ? "equipado" : result === "mochila" ? "na mochila [I]" : "mochila cheia, item perdido!";
       world.notices.push({
         playerId: p.id,
         rarity: d.item.rarity,
-        text: `${label}: ${d.item.name} (${formatBonuses(d.item.bonuses)})`,
+        text: `${label}: ${d.item.name} (${formatBonuses(d.item.bonuses)}) — ${where}`,
       });
     }
   });
