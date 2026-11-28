@@ -24,6 +24,8 @@ São 3 pessoas — **A = Herculano**, **B = Leo**, **C = Fuzy** — cada uma com
 
 **Não edite arquivos de outro dono.** Se precisar de algo dele, escreva no `TASKS.md` (seção "Pedidos entre áreas") e avise o humano.
 
+**Exceção — acesso total:** **A — Herculano** (GitHub `Mherculanottk`) e **C — Fuzy** (GitHub `lucastatsumi`) são usuários master: podem mexer em qualquer área, nos contratos e fazer merge na `main`, mesmo que isso sobrescreva um pedido anterior do outro. Ao mexer na área de outra pessoa, registre no `TASKS.md` ("Feito") o que mudou em cada área, para o dono saber.
+
 ## Contratos (mudam só com acordo)
 
 - `shared/src/protocol.ts` — formato das mensagens servidor ↔ cliente. Precisa de acordo dos 3 (A decide em caso de dúvida).
