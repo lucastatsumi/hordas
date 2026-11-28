@@ -47,6 +47,8 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Espada em chamas do Cavaleiro** — @Herculano (master) / Claude — branch: feat/espada-de-fogo
+  - **C (cliente):** `client/src/render/gltfModels.ts` — `flamingSword()`: a lâmina `1H_Sword` ganha material próprio avermelhado e brilhante, um brilho em volta e labaredas (sprites) que nascem na lâmina e sobem. Só visual; nada muda em A e B.
 - [x] **Deploy no Render** — @Herculano (master) / Claude — branch: feat/deploy-render
   - **A (rede):** `server/src/index.ts` agora também entrega o cliente compilado (`client/dist`) com tipos e cache; `client/src/net.ts` em produção conecta no mesmo endereço da página (dev continua na porta 3001). `tsx` virou dependência normal do servidor.
   - **Raiz:** `npm run build` (compila o cliente) e `npm start` (sobe o servidor); `render.yaml` com o serviço `hordas-online` (plano grátis, Node 22, deploy automático a cada push na `main`).
