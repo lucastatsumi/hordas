@@ -114,7 +114,7 @@ export class Hud {
       <div class="center">Conectando...</div>
       <div class="toast"></div>
       <div class="vignette"></div>
-      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · I inventário · V câmera</div>
+      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · I inventário · V câmera · rodinha apertada + arrastar = girar</div>
     `;
     parent.appendChild(this.el);
     setTimeout(() => this.q(".hint")?.remove(), 10000);

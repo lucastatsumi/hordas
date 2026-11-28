@@ -68,6 +68,7 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
     - A tela inicial mostra a classe e o kit de cada herói.
     - **Cenário**: os arbustos antigos viraram `.glb` (arbusto, arbusto com flores, samambaia) e os cristais viraram montinhos de pedra com flores e cogumelos.
   - **Modelos dos itens**: armas da KayKit e itens RPG da Quaternius, todos CC0 (créditos em `client/public/models/CREDITOS.md`). Os KayKit dos heróis foram reprocessados para manter as animações Throw e 1H_Melee_Attack_Stab/Slice.
+  - **Câmera (C — `game.ts`)**: **segurar a rodinha do mouse e arrastar gira a câmera nas duas câmeras** (a de cima também gira em volta do herói agora). Na câmera atrás, o mouse preso continua girando. O `yaw` vai sempre no input.
   - **Próximos passos sugeridos**: arma equipada aparecendo na mão do herói; escolha de 3 upgrades ao subir de nível com melhorias do kit (passo 2); balancear os números dos kits jogando; mais habilidades por classe.
 
 - [x] **Modelos medievais .glb (CC0) + tela de escolha de herói + 21 monstros e 4 chefes** (branch `feat/modelos-medievais`, em cima de `feat/camera-3p`, feito pelo Herculano/master com Claude). Modelos da **KayKit** e da **Quaternius**, todos CC0 (lista e fontes em `client/public/models/CREDITOS.md`). Foram otimizados de 116 MB para 31 MB (animações cortadas, texturas WebP 512px, meshopt). O que mudou na área de cada um:

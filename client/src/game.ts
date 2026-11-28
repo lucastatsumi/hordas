@@ -397,7 +397,9 @@ export class Game {
       );
       this.camera.lookAt(this.camTarget.x + fx * LOOK_AHEAD, headY, this.camTarget.z + fz * LOOK_AHEAD);
     } else {
-      this.camera.position.copy(this.camTarget).addScaledVector(CAMERA_OFFSET, this.topZoom);
+      // câmera de cima: mesma altura/distância de sempre, girada pelo yaw em volta do herói
+      const back = CAMERA_OFFSET.z * this.topZoom;
+      this.camera.position.set(this.camTarget.x - fx * back, CAMERA_OFFSET.y * this.topZoom, this.camTarget.z - fz * back);
       this.camera.lookAt(this.camTarget.x, 0.8, this.camTarget.z);
     }
     if (this.shakeAmount > 0.01) {
@@ -440,11 +442,19 @@ export class Game {
     canvas.addEventListener("click", () => this.lockMouse());
     // botão esquerdo = Q, direito = E (habilidades); o mouse também mira
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 1) e.preventDefault(); // sem o "auto-scroll" do navegador na rodinha
+    });
     canvas.addEventListener("pointerdown", (e) => {
+      if (e.button === 1) {
+        this.middleDown = true; // rodinha apertada: arrastar gira a câmera (nas duas câmeras)
+        e.preventDefault();
+      }
       if (e.button === 0) this.keys.virtual.q = true;
       if (e.button === 2) this.keys.virtual.e = true;
     });
     window.addEventListener("pointerup", (e) => {
+      if (e.button === 1) this.middleDown = false;
       if (e.button === 0) this.keys.virtual.q = false;
       if (e.button === 2) this.keys.virtual.e = false;
     });
@@ -470,7 +480,8 @@ export class Game {
       { passive: true },
     );
     window.addEventListener("mousemove", (e) => {
-      if (this.camMode !== "costas" || document.pointerLockElement !== canvas) return;
+      const locked = this.camMode === "costas" && document.pointerLockElement === canvas;
+      if (!locked && !this.middleDown) return;
       this.camYaw += e.movementX * MOUSE_SENS;
       this.camPitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, this.camPitch + e.movementY * MOUSE_SENS));
     });
@@ -481,6 +492,7 @@ export class Game {
 
   private canvas: HTMLCanvasElement | null = null;
   private mouseNdc = new THREE.Vector2(0, 0);
+  private middleDown = false;
   private raycaster = new THREE.Raycaster();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private lastSend = 0;
@@ -514,9 +526,8 @@ export class Game {
       // sem localStorage: só não lembra a escolha
     }
     if (this.camMode === "topo") {
-      this.camYaw = 0; // volta ao WASD de sempre
       if (document.pointerLockElement) document.exitPointerLock();
-      this.hud.notice("🎥 Câmera de cima");
+      this.hud.notice("🎥 Câmera de cima · segure a rodinha do mouse e arraste para girar");
     } else {
       this.lockMouse();
       this.hud.notice("🎥 Câmera atrás: gire com o mouse · scroll = zoom · Esc solta o mouse · V volta");
@@ -526,7 +537,7 @@ export class Game {
   private sendInput() {
     if (!this.myId) return;
     // yaw arredondado (~1°) para não mandar mensagem a cada pixel de mouse
-    const yaw = this.camMode === "costas" ? Math.round(this.camYaw * 60) / 60 : 0;
+    const yaw = Math.round(this.camYaw * 60) / 60; // as duas câmeras podem estar giradas
     const aim = Math.round(this.aimAngle() * 50) / 50;
     const buttons = { ...this.keys.state(), yaw };
     const key = JSON.stringify(buttons);
