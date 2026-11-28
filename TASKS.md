@@ -47,6 +47,9 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Terreno do mapa** — @Fuzy / Claude (swarm do gráfico do mapa) — branch: feat/mapa-terreno
+  - **C (cliente):** novo `client/src/mapa/terreno.ts` (chão com grama em manchas + granulado, trilhas de terra do acampamento até a vila e os covis, praça de terra na fogueira, pedra aflorando nas zonas longe, chão queimado nos covis, cascalho sob as pedras da borda, chão de floresta e morros do lado de fora). `terrainHeight(x, z)` exportado para quem põe coisas fora da arena. `client/src/mapa/qualidade.ts` (`QUALIDADE`: `?q=baixa|media|alta`). Em `render/stage.ts`: o plano verde e as manchas de terra antigas saíram, e as árvores da floresta acompanham a altura do terreno.
+  - Só visual: dentro da arena o chão continua praticamente plano (no máximo ~5 cm). Nada muda em A e B.
 - [x] **Espada em chamas do Cavaleiro** — @Herculano (master) / Claude — branch: feat/espada-de-fogo
   - **C (cliente):** `client/src/render/gltfModels.ts` — `flamingSword()`: a lâmina `1H_Sword` ganha material próprio avermelhado e brilhante, um brilho em volta e labaredas (sprites) que nascem na lâmina e sobem. Só visual; nada muda em A e B.
 - [x] **Deploy no Render** — @Herculano (master) / Claude — branch: feat/deploy-render
