@@ -46,6 +46,10 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Deploy no Render** — @Herculano (master) / Claude — branch: feat/deploy-render
+  - **A (rede):** `server/src/index.ts` agora também entrega o cliente compilado (`client/dist`) com tipos e cache; `client/src/net.ts` em produção conecta no mesmo endereço da página (dev continua na porta 3001). `tsx` virou dependência normal do servidor.
+  - **Raiz:** `npm run build` (compila o cliente) e `npm start` (sobe o servidor); `render.yaml` com o serviço `hordas-online` (plano grátis, Node 22, deploy automático a cada push na `main`).
+  - Nada muda em B e C.
 - [x] **Virada para RPG de ação cooperativo — fase 1** (branch `feat/rpg-acao`, em cima de `feat/herois-kits`, decidido e feito pelo Herculano/master com Claude). ⚠️ **Muda o conceito do jogo**: não existem mais hordas infinitas nem "fim de rodada". O `CLAUDE.md` foi atualizado. O que mudou na área de cada um:
   - **Contrato (`shared/src/protocol.ts`)**: `HeroId` agora tem só os **5 heróis KayKit** (Cavaleiro, Maga, Ladina, Bárbaro, Encapuzado), e os Quaternius saíram porque destoavam no visual. `ChestState` e `Snapshot.chests` são novos. `InputState.interact` (F) é novo. `PlayerState.respawnIn` é novo. `FxEvent` ganhou `linha` (aviso de investida) e `bau`, mais os campos `enemyId` e `length`.
   - **A — Herculano** (`room.ts`, `game/world.ts`, `game/players.ts`, `game/types.ts`):

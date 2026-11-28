@@ -4,8 +4,10 @@ import type { ClientToServer, ServerToClient } from "../../shared/src/protocol";
 
 export type GameSocket = Socket<ServerToClient, ClientToServer>;
 
-// Em produção, defina VITE_SERVER_URL (ex.: https://hordas-server.onrender.com)
-const SERVER_URL: string = import.meta.env.VITE_SERVER_URL ?? `http://${location.hostname}:3001`;
+// Em desenvolvimento o servidor fica na porta 3001. Em produção (Render) o próprio servidor entrega o jogo,
+// então conecta no mesmo endereço da página. VITE_SERVER_URL força outro servidor, se precisar.
+const SERVER_URL: string =
+  import.meta.env.VITE_SERVER_URL ?? (import.meta.env.PROD ? location.origin : `http://${location.hostname}:3001`);
 
 export function connect(): GameSocket {
   return io(SERVER_URL);
