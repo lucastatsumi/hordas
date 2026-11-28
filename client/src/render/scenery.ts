@@ -10,6 +10,7 @@ const f = (n: string) => P + n + ".glb";
 export const SCENERY_FILES = [
   "tree", "tree_2", "tree_5", "pine_2", "pine_3", "twisted_tree", "dead_tree",
   "rock_medium", "rock_medium_2", "rock_medium_3",
+  "bush", "bush_with_flowers", "fern", "flower_group", "flower_group_2", "mushroom",
   "bonfire", "well", "barrel", "crate", "hay", "cart", "market_stand", "market_stand_2", "banner",
   "practice_dummy", "target", "fence", "guard_tower",
   "fantasy_house", "fantasy_house_2", "fantasy_house_3", "fantasy_inn", "blacksmith", "bell_tower",
@@ -119,4 +120,36 @@ export function addVillage(scene: THREE.Scene, rand: () => number, cx: number) {
     ],
     7,
   );
+}
+
+// arbustos espalhados (troca os antigos feitos em código)
+export function addSceneryBushes(scene: THREE.Scene, rand: () => number, positions: [number, number, number][]) {
+  const kinds: [string, number][] = [
+    ["bush", 1.3],
+    ["bush_with_flowers", 1.3],
+    ["fern", 0.9],
+  ];
+  const groups: Item[][] = kinds.map(() => []);
+  for (const [x, z, s] of positions) groups[Math.floor(rand() * kinds.length)].push({ x, z, rot: rand() * Math.PI * 2, scale: s });
+  kinds.forEach(([name, h], i) => addInstanced(scene, f(name), groups[i], h, false));
+}
+
+// montinhos de pedra com flores e cogumelos (no lugar dos cristais, que não combinavam com o tema medieval)
+export function addSceneryRockClusters(scene: THREE.Scene, rand: () => number, centers: [number, number][]) {
+  const rocks: Item[][] = [[], [], []];
+  const flowers: Item[][] = [[], []];
+  const mushrooms: Item[] = [];
+  for (const [cx, cz] of centers) {
+    const n = 2 + Math.floor(rand() * 3);
+    for (let i = 0; i < n; i++) {
+      rocks[Math.floor(rand() * 3)].push({ x: cx + (rand() - 0.5) * 2.5, z: cz + (rand() - 0.5) * 2.5, rot: rand() * 6.3, scale: 0.8 + rand() * 0.9 });
+    }
+    for (let i = 0; i < 3; i++) {
+      flowers[Math.floor(rand() * 2)].push({ x: cx + (rand() - 0.5) * 4, z: cz + (rand() - 0.5) * 4, rot: rand() * 6.3, scale: 0.8 + rand() * 0.5 });
+    }
+    if (rand() < 0.6) mushrooms.push({ x: cx + (rand() - 0.5) * 3, z: cz + (rand() - 0.5) * 3, rot: rand() * 6.3, scale: 0.8 + rand() * 0.6 });
+  }
+  ["rock_medium", "rock_medium_2", "rock_medium_3"].forEach((n, i) => addInstanced(scene, f(n), rocks[i], 1.6));
+  ["flower_group", "flower_group_2"].forEach((n, i) => addInstanced(scene, f(n), flowers[i], 0.6, false));
+  addInstanced(scene, f("mushroom"), mushrooms, 0.7);
 }

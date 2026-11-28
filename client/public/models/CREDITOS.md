@@ -94,3 +94,28 @@ Mesmo assim, deixamos registrado de onde vieram. Foram otimizados (animações n
 | `scenery/twisted_tree_4.glb` | Twisted Tree | Quaternius | CC0 1.0 | https://poly.pizza/m/edSPJNECM7 |
 | `scenery/twisted_tree_5.glb` | Twisted Tree | Quaternius | CC0 1.0 | https://poly.pizza/m/8oraKn9m0x |
 | `scenery/well.glb` | Well | Quaternius | CC0 1.0 | https://poly.pizza/m/QlqncKYxXb |
+| `items/sword_1handed.glb` | sword_1handed | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/sword_2handed.glb` | sword_2handed | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/axe_1handed.glb` | axe_1handed | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/axe_2handed.glb` | axe_2handed | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/staff.glb` | staff | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/wand.glb` | wand | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/dagger.glb` | dagger | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/crossbow_1handed.glb` | crossbow_1handed | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/shield_round.glb` | shield_round | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/shield_badge_color.glb` | shield_badge_color | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/shield_spikes.glb` | shield_spikes | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/spellbook_closed.glb` | spellbook_closed | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/quiver.glb` | quiver | Kay Lousberg (KayKit) | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| `items/shield_celtic.glb` | Shield Celtic Golden | Quaternius | CC0 1.0 | https://poly.pizza/m/neNWPt8WAx |
+| `items/scythe.glb` | Scythe | Quaternius | CC0 1.0 | https://poly.pizza/m/yE9TKCewO8 |
+| `items/claymore.glb` | Claymore | Quaternius | CC0 1.0 | https://poly.pizza/m/BBhN1O6TOL |
+| `items/spear.glb` | Spear | Quaternius | CC0 1.0 | https://poly.pizza/m/fH1zmvjPNx |
+| `items/wooden_bow.glb` | Wooden Bow | Quaternius | CC0 1.0 | https://poly.pizza/m/QnpqjLSKFU |
+| `items/armor_leather.glb` | Armor Leather | Quaternius | CC0 1.0 | https://poly.pizza/m/na9KfWiKN8 |
+| `items/glove.glb` | Glove | Quaternius | CC0 1.0 | https://poly.pizza/m/l1zv4LaA4I |
+| `items/armor_metal.glb` | Armor Metal | Quaternius | CC0 1.0 | https://poly.pizza/m/TMUoxILh9w |
+| `items/necklace.glb` | Necklace | Quaternius | CC0 1.0 | https://poly.pizza/m/Mezewzksj5 |
+| `items/armor_golden.glb` | Armor Golden | Quaternius | CC0 1.0 | https://poly.pizza/m/65ltdmlBcy |
+| `items/crown.glb` | Crown | Quaternius | CC0 1.0 | https://poly.pizza/m/i0PZVuVlYv |
+| `items/hammer.glb` | Doublesided Hammer | Quaternius | CC0 1.0 | https://poly.pizza/m/UIXvQ73DS1 |

@@ -46,6 +46,30 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Kit próprio por herói + Q/E com mira + animação de ataque + itens 3D** (branch `feat/herois-kits`, em cima de `feat/modelos-medievais`, feito pelo Herculano/master com Claude). Sistema **híbrido**: o ataque básico é automático e cada classe tem 2 habilidades que o jogador aciona e mira. O que mudou na área de cada um:
+  - **Contrato (`shared/src/protocol.ts`)**: `HeroClass` (guerreiro/mago/ladino). Cada herói em `HEROES` tem `cls`; há `heroClass()`, `CLASS_INFO` e `HERO_KITS` (nome, ícone e descrição de básico/Q/E). `InputState` ganhou `q`, `e` e `aim` (direção da mira em radianos, opcionais). `PlayerState` ganhou `abilityQ`/`abilityE` (0..1). `ItemState` ganhou `model` (modelo 3D) e `cls` (classe ideal). `DropState.model` é novo. `FxEvent` ganhou os tipos `golpe`/`giro`/`investida`/`rolamento`/`lancar` e os campos `owner`/`angle`/`anim`. `ProjectileState.kind` ganhou `adaga`.
+  - **A — Herculano** (`room.ts`, `game/players.ts`, `game/world.ts`, `game/types.ts`): a `Room` valida `q`/`e`/`aim` e **guarda o toque** de Q/E (`qPress`/`ePress`), para um toque rápido entre dois ticks não se perder. `startDash(p, dirX, dirY, tempo, invuln)` é novo e é usado pelo Shift, pela Investida e pelo Rolamento (o dash agora tem direção própria, `dashDirX/Y`). Os heróis **não começam mais com o Míssil Arcano**: o ataque vem do kit. O snapshot manda a recarga de Q/E e o modelo dos drops.
+  - **B — Leo** (`game/heroes.ts` (novo), `spells.ts`, `items.ts`, `enemies.ts`): **3 kits** em `heroes.ts`. Para balancear, mexa só nas tabelas no topo do arquivo:
+    - **Guerreiro**: Golpe em arco curto (80 px) que empurra; Q Investida (avança ferindo quem estiver no caminho); E Redemoinho (dano em volta e empurrão forte).
+    - **Mago**: Orbe Arcano automático; Q Bola de Fogo mirada, que explode também no fim do alcance; E Nova Glacial.
+    - **Ladino**: Adagas automáticas (alcance médio); Q Rolamento (invulnerável e solta fumaça que deixa os monstros lentos); E Leque de 12 lâminas.
+    - Os outros 7 heróis usam o kit da sua classe.
+    - **Itens**: 29 bases, com armas por classe (espadas, machados, martelo e lança para o guerreiro; cajado, varinha e foice para o mago; adaga, besta e arco para o ladino), escudos, grimório, aljava, coroa, 3 armaduras, luva e colar com modelo 3D. **Item da classe do herói vale +25% nos bônus.**
+    - **Ritmo mais calmo**: o spawn começa em 1 monstro a cada 1,3 s e chega ao máximo perto de 10 min (antes, em 2 min); a vida dos monstros cresce mais devagar (`/150` em vez de `/90`).
+    - `enemiesInRange`/`nearestEnemies` agora são exportados.
+  - **C — Fuzy** (`game.ts`, `input.ts`, `render/gltfModels.ts`, `render/models.ts`, `render/effects.ts`, `render/assets.ts`, `render/icons.ts` (novo), `render/scenery.ts`, `render/stage.ts`, `ui/hud.ts`/`.css`, `ui/heroSelect.ts`/`.css`, `client/public/models/items/` (novo)):
+    - **Mira**: o mouse no chão (câmera de cima) ou para onde a câmera olha (câmera atrás).
+    - **Q/E**: teclas ou **clique esquerdo/direito**, com botões na tela que mostram ícone e recarga. Segurar usa de novo assim que recarregar.
+    - **Animação de ataque**: na `ATTACK_CLIPS` em `gltfModels.ts`. O golpe toca **só da cintura para cima enquanto o herói corre** (as pernas continuam correndo), e o herói vira para o lado do golpe.
+    - **Efeitos**: corte em arco (`effects.slash`) e fumaça (`effects.smoke`).
+    - **Adaga voando** com o modelo 3D.
+    - **Itens 3D girando no chão** no lugar do baú, quando têm `model`.
+    - **Ícones dos itens no inventário**, renderizados do modelo 3D em `icons.ts`, mais o aviso "Ideal para..." / "⭐ +25%".
+    - A tela inicial mostra a classe e o kit de cada herói.
+    - **Cenário**: os arbustos antigos viraram `.glb` (arbusto, arbusto com flores, samambaia) e os cristais viraram montinhos de pedra com flores e cogumelos.
+  - **Modelos dos itens**: armas da KayKit e itens RPG da Quaternius, todos CC0 (créditos em `client/public/models/CREDITOS.md`). Os KayKit dos heróis foram reprocessados para manter as animações Throw e 1H_Melee_Attack_Stab/Slice.
+  - **Próximos passos sugeridos**: arma equipada aparecendo na mão do herói; escolha de 3 upgrades ao subir de nível com melhorias do kit (passo 2); balancear os números dos kits jogando; mais habilidades por classe.
+
 - [x] **Modelos medievais .glb (CC0) + tela de escolha de herói + 21 monstros e 4 chefes** (branch `feat/modelos-medievais`, em cima de `feat/camera-3p`, feito pelo Herculano/master com Claude). Modelos da **KayKit** e da **Quaternius**, todos CC0 (lista e fontes em `client/public/models/CREDITOS.md`). Foram otimizados de 116 MB para 31 MB (animações cortadas, texturas WebP 512px, meshopt). O que mudou na área de cada um:
   - **Contrato (`shared/src/protocol.ts`)**: novos `HeroId`, `HEROES` (10 heróis: Cavaleiro, Bárbaro, Maga, Ladina, Encapuzado, Aventureiro, Aventureira, Andarilha, Rei, Camponês), `DEFAULT_HERO` e `isHeroId`. `PlayerState.hero` é novo. `join(name, hero?)` ganhou o herói (opcional). Por enquanto o herói é **só visual**: todos têm os mesmos atributos.
   - **A — Herculano** (`server/src/index.ts`, `room.ts`, `game/players.ts`, `game/world.ts`, `game/types.ts`): `join` valida o herói e o `Player` guarda `hero`. Ele é mantido quando a rodada reinicia e vai no snapshot.

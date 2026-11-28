@@ -2,6 +2,9 @@
 import "./hud.css";
 import {
   BAG_SIZE,
+  CLASS_INFO,
+  HERO_KITS,
+  heroClass,
   EQUIP_SLOTS,
   MAX_SPELL_LEVEL,
   SLOT_INFO,
@@ -20,6 +23,7 @@ import {
   type StatKey,
 } from "../../../shared/src/protocol";
 import type { VirtualButton } from "../input";
+import { itemIcon } from "../render/icons";
 
 // ações do inventário que o HUD pede (o Game manda para o servidor)
 export type InventoryAction =
@@ -36,6 +40,12 @@ function targetSlot(me: PlayerState, item: ItemState): EquipSlot {
 }
 
 const slotOf = (it: ItemState) => SLOT_INFO[it.slot === "anel" ? "anel1" : it.slot];
+
+// imagem 3D do item (se tiver modelo) ou o emoji do lugar
+function iconHtml(it: ItemState) {
+  const url = itemIcon(it.model);
+  return url ? `<img class="ico-img" src="${url}" alt="">` : slotOf(it).icon;
+}
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -86,6 +96,14 @@ export class Hud {
           <span class="ult-fill"></span>
           <span class="act-label">${ULT_INFO.icon}<small class="ult-text">R</small></span>
         </button>
+        <button class="act ability ab-q" data-btn="q" type="button">
+          <span class="ab-fill"></span>
+          <span class="act-label"><span class="ab-icon"></span><small>Q</small></span>
+        </button>
+        <button class="act ability ab-e" data-btn="e" type="button">
+          <span class="ab-fill"></span>
+          <span class="act-label"><span class="ab-icon"></span><small>E</small></span>
+        </button>
         <button class="act dash" data-btn="dash" type="button">
           <span class="dash-fill"></span>
           <span class="act-label">DASH<small>SHIFT</small></span>
@@ -96,7 +114,7 @@ export class Hud {
       <div class="center">Conectando...</div>
       <div class="toast"></div>
       <div class="vignette"></div>
-      <div class="hint">WASD andar · ESPAÇO pular · SHIFT dash · R super magia (quando a barra encher) · C status · I inventário · V câmera</div>
+      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · I inventário · V câmera</div>
     `;
     parent.appendChild(this.el);
     setTimeout(() => this.q(".hint")?.remove(), 10000);
@@ -171,7 +189,10 @@ export class Hud {
   private itemCard(it: ItemState) {
     const r = RARITY_INFO[it.rarity];
     const where = slotOf(it).label.replace(" 1", "");
-    return `<div class="item" style="--c:${r.css}"><b>${esc(it.name)}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small></div>`;
+    const mine = this.me && it.cls && it.cls === heroClass(this.me.hero);
+    const cls = it.cls ? `<small class="${mine ? "cls-ok" : "cls"}">${mine ? "⭐ Ideal para você: +25% nos bônus" : `Ideal para ${CLASS_INFO[it.cls].name}`}</small>` : "";
+    const img = itemIcon(it.model);
+    return `<div class="item" style="--c:${r.css}">${img ? `<img class="item-img" src="${img}" alt="">` : ""}<b>${esc(it.name)}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small>${cls}</div>`;
   }
 
   // compara o item da mochila com o que está no lugar dele
@@ -195,14 +216,14 @@ export class Hud {
       const info = SLOT_INFO[slot];
       const sel = cur && "slot" in cur && cur.slot === slot ? " sel" : "";
       const style = it ? ` style="--c:${RARITY_INFO[it.rarity].css}"` : "";
-      return `<button type="button" class="inv-slot${it ? " full" : ""}${sel}" data-slot="${slot}"${style} title="${info.label}"><span class="ico">${info.icon}</span><span class="lbl"><small>${info.label}</small>${it ? esc(it.name) : "—"}</span></button>`;
+      return `<button type="button" class="inv-slot${it ? " full" : ""}${sel}" data-slot="${slot}"${style} title="${info.label}"><span class="ico">${it ? iconHtml(it) : info.icon}</span><span class="lbl"><small>${info.label}</small>${it ? esc(it.name) : "—"}</span></button>`;
     }).join("");
 
     const bag = Array.from({ length: BAG_SIZE }, (_, i) => {
       const it = me.bag[i];
       if (!it) return `<div class="inv-cell"></div>`;
       const sel = cur && "itemId" in cur && cur.itemId === it.id ? " sel" : "";
-      return `<button type="button" class="inv-cell full${sel}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(it.name)}">${slotOf(it).icon}</button>`;
+      return `<button type="button" class="inv-cell full${sel}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(it.name)}">${iconHtml(it)}</button>`;
     }).join("");
 
     let detail = `<div class="empty">Clique num item para ver detalhes. Duplo clique equipa / desequipa.</div>`;
@@ -285,6 +306,17 @@ export class Hud {
     this.set(".ult-text", "text", me.ultActive ? "ATIVA!" : ultReady ? "PRONTO! R" : `${Math.floor(ultPct)}%`);
     this.toggle(".ult", "ready", ultReady && !me.ultActive);
     this.toggle(".ult", "active", me.ultActive);
+
+    // habilidades Q/E do kit do herói
+    const kit = HERO_KITS[heroClass(me.hero)];
+    this.set(".ab-q .ab-icon", "text", kit.q.icon);
+    this.set(".ab-e .ab-icon", "text", kit.e.icon);
+    this.q(".ab-q").title = `${kit.q.name}: ${kit.q.desc}`;
+    this.q(".ab-e").title = `${kit.e.name}: ${kit.e.desc}`;
+    this.set(".ab-q .ab-fill", "height", `${me.abilityQ * 100}%`);
+    this.set(".ab-e .ab-fill", "height", `${me.abilityE * 100}%`);
+    this.toggle(".ab-q", "ready", me.abilityQ >= 1);
+    this.toggle(".ab-e", "ready", me.abilityE >= 1);
 
     // dash
     this.set(".dash-fill", "height", `${me.dashReady * 100}%`);

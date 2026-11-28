@@ -2,7 +2,9 @@
 // Modelos: primeiro tenta o .glb animado (gltfModels.ts); se não tiver, usa os modelos low-poly feitos em código abaixo.
 // Para um inimigo novo do Amigo B: adicione o arquivo em ENEMY_MODELS (gltfModels.ts).
 import * as THREE from "three";
-import type { HeroId } from "../../../shared/src/protocol";
+import type { AbilityKey, HeroId } from "../../../shared/src/protocol";
+import { instantiateStatic } from "./assets";
+import { itemModelPath } from "./icons";
 import { S } from "./stage";
 import { createGltfEnemyModel, createGltfPlayerModel } from "./gltfModels";
 
@@ -20,6 +22,7 @@ export interface Model {
 export interface PlayerModel extends Model {
   setHp(ratio: number): void;
   setAlive(alive: boolean): void;
+  attack?(key: AbilityKey): void; // toca a animação de ataque (básico, Q ou E)
 }
 
 // ---------- geometrias e materiais compartilhados ----------
@@ -696,6 +699,31 @@ export function createGemModel(): Model {
 
 export function createProjectileModel(kind: string): Model {
   const root = new THREE.Group();
+  if (kind === "adaga") {
+    const blade = instantiateStatic(itemModelPath("dagger"), 0.9);
+    const spin = new THREE.Group();
+    if (blade) {
+      blade.rotation.x = Math.PI / 2; // deita a adaga apontando para frente (+Z)
+      spin.add(blade);
+    } else {
+      const m = new THREE.Mesh(geo.box, mats.arcane);
+      m.scale.set(0.08, 0.08, 0.7);
+      spin.add(m);
+    }
+    spin.position.y = 1.1;
+    const glow = glowSprite(0xe0e0e0, 0.8);
+    glow.position.y = 1.1;
+    root.add(spin, glow);
+    return {
+      root,
+      color: 0xe0e0e0,
+      flash() {},
+      dispose() {},
+      animate(t) {
+        spin.rotation.z = t * 25; // gira no ar
+      },
+    };
+  }
   if (kind === "fogo") {
     const core = new THREE.Mesh(geo.lowSphere, mats.fire);
     core.scale.setScalar(0.32);
@@ -750,9 +778,10 @@ export function createOrbModel(): Model {
 
 const BEAM_HEIGHT: Record<string, number> = { comum: 0, incomum: 2, raro: 3.5, epico: 5.5, lendario: 10 };
 
-export function createItemDropModel(rarity: string, color: number): Model {
+export function createItemDropModel(rarity: string, color: number, model?: string): Model {
   const root = new THREE.Group();
   const chest = new THREE.Group();
+  const item3d = model ? instantiateStatic(itemModelPath(model), 1.15) : null;
   const bodyMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x5a3a1a, flatShading: true });
   const base = new THREE.Mesh(geo.box, bodyMat);
@@ -765,7 +794,12 @@ export function createItemDropModel(rarity: string, color: number): Model {
   lock.scale.set(0.12, 0.16, 0.06);
   lock.position.set(0, 0.36, 0.27);
   for (const m of [base, lid]) m.castShadow = true;
-  chest.add(base, lid, lock);
+  if (item3d) {
+    item3d.position.y = 0.55;
+    chest.add(item3d);
+  } else {
+    chest.add(base, lid, lock);
+  }
   root.add(chest, blobShadow(0.5));
 
   const glow = glowSprite(color, rarity === "lendario" ? 3.2 : rarity === "comum" ? 1.2 : 2);

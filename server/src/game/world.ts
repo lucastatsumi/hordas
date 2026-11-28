@@ -58,6 +58,8 @@ export function toSnapshot(world: World): Snapshot {
       ultActive: p.ultT > 0,
       dashReady: p.dashCd <= 0 ? 1 : 1 - p.dashCd / p.dashCdMax,
       dashing: p.dashT > 0,
+      abilityQ: p.qCd <= 0 ? 1 : 1 - p.qCd / p.qMax,
+      abilityE: p.eCd <= 0 ? 1 : 1 - p.eCd / p.eMax,
     })),
     enemies: world.enemies.map((e) => ({
       id: e.id,
@@ -77,7 +79,7 @@ export function toSnapshot(world: World): Snapshot {
     orbs: players.flatMap((p) =>
       p.alive ? orbPositions(p).map((o, i) => ({ id: `${p.id}-${i}`, x: r(o.x), y: r(o.y) })) : [],
     ),
-    drops: world.drops.map((d) => ({ id: d.id, kind: d.kind, rarity: d.item?.rarity, x: r(d.x), y: r(d.y) })),
+    drops: world.drops.map((d) => ({ id: d.id, kind: d.kind, rarity: d.item?.rarity, model: d.item?.model, x: r(d.x), y: r(d.y) })),
     fx: world.fx,
     notices: world.notices,
   };

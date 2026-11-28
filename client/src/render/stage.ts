@@ -1,6 +1,15 @@
 // Dono: Amigo C (cenário 3D)
 import * as THREE from "three";
-import { VILLAGE, addCamp, addSceneryBorderRocks, addSceneryTrees, addVillage, hasScenery } from "./scenery";
+import {
+  VILLAGE,
+  addCamp,
+  addSceneryBorderRocks,
+  addSceneryBushes,
+  addSceneryRockClusters,
+  addSceneryTrees,
+  addVillage,
+  hasScenery,
+} from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
@@ -255,10 +264,12 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     });
   }
 
-  // --- cristais brilhantes ---
+  // --- cristais brilhantes (com os modelos .glb: montinhos de pedra com flores) ---
   const crystalGeo = new THREE.OctahedronGeometry(1, 0);
   const crystalColors = [0x7c4dff, 0x18ffff, 0xff4081];
-  for (const [cx, cz] of scatter(rand, 12, 12, taken)) {
+  const crystalSpots = scatter(rand, 12, 12, taken);
+  if (hasScenery()) addSceneryRockClusters(scene, rand, crystalSpots);
+  for (const [cx, cz] of hasScenery() ? [] : crystalSpots) {
     const c = crystalColors[Math.floor(rand() * crystalColors.length)];
     const mat = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.1, flatShading: true, transparent: true, opacity: 0.9 });
     const group = new THREE.Group();
@@ -305,7 +316,16 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   logs.castShadow = logs.receiveShadow = true;
   scene.add(logs);
 
-  // --- arbustos ---
+  // --- arbustos (com os modelos .glb: arbustos, arbustos com flores e samambaias) ---
+  if (hasScenery()) {
+    const spots: [number, number, number][] = [];
+    while (spots.length < 220) {
+      const x = rand() * W;
+      const z = rand() * H;
+      if (Math.hypot(x - W / 2, z - H / 2) >= CENTER_CLEAR) spots.push([x, z, 0.7 + rand() * 0.6]);
+    }
+    addSceneryBushes(scene, rand, spots);
+  }
   const bushes = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }),
@@ -325,7 +345,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     bushes.setColorAt(i, color.setHSL(0.26 + rand() * 0.08, 0.5, 0.25 + rand() * 0.12));
   }
   bushes.castShadow = true;
-  scene.add(bushes);
+  if (!hasScenery()) scene.add(bushes);
 
   // --- cogumelos pequenos de enfeite ---
   const capGeo = new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.28, 0);

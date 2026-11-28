@@ -68,6 +68,25 @@ export function instantiate(path: string, hide: string[] = []) {
   return { root, materials, clips: asset.clips, height: asset.height, size: asset.size, minY: asset.minY };
 }
 
+// Cópia de um modelo parado (item no chão, adaga voando): centralizado e com a maior dimensão = `size`.
+// Compartilha geometria e material com o original (barato); não mexa nos materiais da cópia.
+export function instantiateStatic(path: string, size: number) {
+  const asset = cache.get(path);
+  if (!asset) return null;
+  const inner = asset.scene.clone(true);
+  const box = new THREE.Box3().setFromObject(inner);
+  const center = box.getCenter(new THREE.Vector3());
+  const k = size / asset.size;
+  inner.position.copy(center).multiplyScalar(-k);
+  inner.scale.multiplyScalar(k);
+  inner.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+  });
+  const holder = new THREE.Group();
+  holder.add(inner);
+  return holder;
+}
+
 // Muitas cópias de um modelo parado (árvore, pedra, barril...) com InstancedMesh: 1 desenho por peça do modelo.
 // Cada item: posição no chão (x, z), giro e escala; `height` = altura do modelo com escala 1.
 export function addInstanced(

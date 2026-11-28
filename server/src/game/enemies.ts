@@ -95,7 +95,7 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
 
 export function spawnEnemy(world: World, type: EnemyType, x: number, y: number, opts: { elite?: boolean; boss?: string; hpMult?: number } = {}) {
   const t = def(type);
-  const timeScale = opts.boss ? 1 : 1 + world.elapsed / 90; // monstros comuns ficam mais fortes com o tempo
+  const timeScale = opts.boss ? 1 : 1 + world.elapsed / 150; // monstros comuns ficam mais fortes com o tempo
   let hp = t.hp * timeScale * (opts.hpMult ?? 1);
   let radius: number = t.radius;
   let damage: number = t.damage;
@@ -161,7 +161,8 @@ export function updateSpawns(world: World, dt: number) {
   }
 
   world.spawnTimer -= dt;
-  const interval = Math.max(0.1, 1 - world.elapsed / 120) / Math.max(1, alive.length * 0.7);
+  // ritmo: começa calmo (1 monstro a cada 1,3 s) e chega no máximo perto dos 10 min
+  const interval = Math.max(0.15, 1.3 - world.elapsed / 500) / Math.max(1, alive.length * 0.7);
 
   while (world.spawnTimer <= 0) {
     world.spawnTimer += interval;

@@ -1,7 +1,7 @@
 // Dono: C — Fuzy (cliente 3D)
 // Heróis e monstros com modelos .glb animados (CC0). Se o arquivo não carregar, models.ts usa o modelo antigo.
 import * as THREE from "three";
-import type { HeroId } from "../../../shared/src/protocol";
+import { heroClass, type AbilityKey, type HeroClass, type HeroId } from "../../../shared/src/protocol";
 import { findClip, instantiate } from "./assets";
 import { S } from "./stage";
 import type { Model, PlayerModel } from "./models";
@@ -55,7 +55,14 @@ export const ENEMY_MODELS: Record<string, { file: string; size: number; fly?: nu
   lorde_demonio: { file: "monsters/blue_demon.glb", size: 2.4 },
 };
 
+export const ITEM_MODELS = [
+  "sword_1handed", "sword_2handed", "axe_1handed", "axe_2handed", "hammer", "spear", "staff", "wand", "scythe",
+  "dagger", "crossbow_1handed", "wooden_bow", "shield_round", "shield_badge_color", "shield_spikes", "shield_celtic",
+  "spellbook_closed", "quiver", "crown", "armor_leather", "armor_metal", "armor_golden", "glove", "necklace",
+];
+
 export const ALL_MODEL_FILES = [
+  ...ITEM_MODELS.map((m) => M + "items/" + m + ".glb"),
   ...Object.values(HERO_MODELS).map((m) => M + m.file),
   ...Object.values(ENEMY_MODELS).map((m) => M + m.file),
 ];
@@ -68,32 +75,108 @@ const CLIPS = {
   death: ["Death_A", "Death", "Rat_Death", "Spider_Death", "Wasp_Death"],
 };
 
+// animação de ataque de cada classe: lista de nomes (o primeiro que existir no modelo), corpo inteiro? e velocidade
+const ATTACK_CLIPS: Record<HeroClass, Record<AbilityKey, { names: string[]; full?: boolean; speed: number }>> = {
+  guerreiro: {
+    basic: { names: ["1H_Melee_Attack_Chop", "Sword_Slash", "Punch_Right"], speed: 1.6 },
+    q: { names: ["Dodge_Forward", "Roll", "Sword_Slash"], full: true, speed: 1.5 },
+    e: { names: ["2H_Melee_Attack_Spin", "Sword_Slash"], full: true, speed: 1.4 },
+  },
+  mago: {
+    basic: { names: ["Spellcast_Shoot", "Punch_Right", "Gun_Shoot"], speed: 1.7 },
+    q: { names: ["Spellcast_Shoot", "Punch_Right"], speed: 1.3 },
+    e: { names: ["Spellcasting", "Wave", "Cheer"], full: true, speed: 1.6 },
+  },
+  ladino: {
+    basic: { names: ["Throw", "1H_Melee_Attack_Stab", "Punch_Right"], speed: 1.9 },
+    q: { names: ["Dodge_Forward", "Roll"], full: true, speed: 1.5 },
+    e: { names: ["1H_Melee_Attack_Slice_Diagonal", "Kick_Right", "Sword_Slash"], speed: 1.4 },
+  },
+};
+
+// ossos da parte de cima do corpo (KayKit e Quaternius). O resto (quadril, pernas) é "parte de baixo".
+const UPPER_BONES = /spine|chest|torso|abdomen|neck|head|shoulder|clavicle|arm|wrist|hand|fist|finger|thumb|index|middle|pinky|weapon|slot/i;
+
+// cópia da animação só com a parte de cima ou só com a de baixo do corpo
+function splitClip(clip: THREE.AnimationClip, upper: boolean) {
+  const tracks = clip.tracks.filter((t) => UPPER_BONES.test(t.name.slice(0, t.name.lastIndexOf("."))) === upper);
+  return new THREE.AnimationClip(`${clip.name}_${upper ? "cima" : "baixo"}`, clip.duration, tracks);
+}
+
 // ---------- animação ----------
 
 function animator(root: THREE.Object3D, clips: THREE.AnimationClip[]) {
   const mixer = new THREE.AnimationMixer(root);
-  const actions = new Map<string, THREE.AnimationAction>();
+  const full = new Map<string, THREE.AnimationAction>();
+  const lower = new Map<string, THREE.AnimationAction>(); // pernas só (para correr enquanto ataca)
   for (const [key, names] of Object.entries(CLIPS)) {
     const clip = findClip(clips, names);
-    if (clip) actions.set(key, mixer.clipAction(clip));
+    if (!clip) continue;
+    full.set(key, mixer.clipAction(clip));
+    if (key === "walk" || key === "run") lower.set(key, mixer.clipAction(splitClip(clip, false)));
   }
-  const death = actions.get("death");
+  const death = full.get("death");
   if (death) {
     death.setLoop(THREE.LoopOnce, 1);
     death.clampWhenFinished = true;
   }
   let current: THREE.AnimationAction | undefined;
+  let wanted: keyof typeof CLIPS = "idle";
+  let wantedScale = 1;
+  let attack: THREE.AnimationAction | undefined;
+  let attackLeft = 0;
+  let attackUpper = false;
+  const attackCache = new Map<string, THREE.AnimationAction>();
+
+  const switchTo = (next: THREE.AnimationAction | undefined, fade: number) => {
+    if (!next || next === current) return;
+    next.reset().fadeIn(fade).play();
+    current?.fadeOut(fade);
+    current = next;
+  };
+  const locomotion = () => (attackLeft > 0 && attackUpper ? lower.get(wanted) : undefined) ?? full.get(wanted) ?? full.get("idle");
+
   return {
     mixer,
     play(key: keyof typeof CLIPS, fade = 0.2, timeScale = 1) {
-      const next = actions.get(key) ?? actions.get("idle");
-      if (!next) return;
-      next.timeScale = timeScale;
-      if (next === current) return;
-      next.reset().fadeIn(fade).play();
-      current?.fadeOut(fade);
-      current = next;
+      wanted = key;
+      wantedScale = timeScale;
+      const next = locomotion();
+      if (next) next.timeScale = wantedScale;
+      switchTo(next, fade);
     },
+    // golpe/magia por cima do andar. upperOnly = só braços/tronco (as pernas continuam correndo)
+    attack(names: string[], speed: number, upperOnly: boolean) {
+      const clip = findClip(clips, names);
+      if (!clip) return;
+      const key = clip.name + (upperOnly ? "_cima" : "");
+      let action = attackCache.get(key);
+      if (!action) {
+        action = mixer.clipAction(upperOnly ? splitClip(clip, true) : clip);
+        action.setLoop(THREE.LoopOnce, 1);
+        attackCache.set(key, action);
+      }
+      attack?.fadeOut(0.05);
+      attack = action;
+      attackUpper = upperOnly;
+      action.timeScale = speed;
+      action.reset().setEffectiveWeight(1).fadeIn(0.05).play();
+      attackLeft = clip.duration / speed;
+      if (!upperOnly) current?.fadeOut(0.05), (current = undefined);
+      else switchTo(locomotion(), 0.1);
+    },
+    update(dt: number) {
+      if (attackLeft > 0) {
+        attackLeft -= dt;
+        if (attackLeft <= 0) {
+          attack?.fadeOut(0.15);
+          attack = undefined;
+          switchTo(locomotion(), 0.15);
+        }
+      }
+      mixer.update(dt);
+    },
+    attacking: () => attackLeft > 0,
     deathDuration: death ? death.getClip().duration : 0,
   };
 }
@@ -167,7 +250,7 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
     animate(t, dt, speed) {
       f.tick(dt);
       if (!dying) anim.play(speed > 0.3 ? "walk" : "idle");
-      anim.mixer.update(dt);
+      anim.update(dt);
       if (lift) body.position.y = lift + Math.sin(t * 3 + root.id) * r * 0.12;
     },
     die() {
@@ -189,6 +272,7 @@ const HERO_HEIGHT = 2.3;
 
 export function createGltfPlayerModel(hero: HeroId, color: number, name: string, isMe: boolean): PlayerModel | null {
   const info = HERO_MODELS[hero] ?? HERO_MODELS.cavaleiro;
+  const cls = heroClass(hero);
   const inst = instantiate(M + info.file, info.hide);
   if (!inst) return null;
   const body = fit(inst, HERO_HEIGHT);
@@ -215,6 +299,7 @@ export function createGltfPlayerModel(hero: HeroId, color: number, name: string,
   anim.play("idle", 0);
   const f = flasher(inst.materials, 0xff2222);
   let alive = true;
+  let moving = false;
 
   return {
     root,
@@ -226,10 +311,16 @@ export function createGltfPlayerModel(hero: HeroId, color: number, name: string,
       alive = a;
       anim.play(a ? "idle" : "death", 0.15);
     },
+    attack(key) {
+      if (!alive) return;
+      const c = ATTACK_CLIPS[cls][key];
+      anim.attack(c.names, c.speed, !c.full && moving);
+    },
     animate(_t, dt, speed) {
       f.tick(dt);
-      if (alive) anim.play(speed > 0.5 ? "run" : "idle");
-      anim.mixer.update(dt);
+      moving = speed > 0.5;
+      if (alive) anim.play(moving ? "run" : "idle");
+      anim.update(dt);
     },
     dispose() {
       for (const m of inst.materials) m.dispose();

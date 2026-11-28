@@ -33,6 +33,9 @@ export class Room {
   setInput(id: string, input: InputState) {
     const player = this.world.players.get(id);
     if (!player) return;
+    // guarda o toque de Q/E: se apertar e soltar entre dois ticks, ainda conta
+    if (input?.q) player.qPress = true;
+    if (input?.e) player.ePress = true;
     player.input = {
       up: !!input?.up,
       down: !!input?.down,
@@ -42,6 +45,9 @@ export class Room {
       dash: !!input?.dash,
       ult: !!input?.ult,
       yaw: Number.isFinite(input?.yaw) ? Number(input.yaw) : 0,
+      q: !!input?.q,
+      e: !!input?.e,
+      aim: Number.isFinite(input?.aim) ? Number(input.aim) : undefined,
     };
   }
 

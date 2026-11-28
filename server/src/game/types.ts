@@ -20,6 +20,17 @@ export interface Player {
   dashCd: number;
   dashCdMax: number;
   dashHeld: boolean;
+  dashDirX: number; // direção do dash atual (Shift, Investida, Rolamento)
+  dashDirY: number;
+  basicCd: number; // recarga do ataque básico do kit
+  qCd: number;
+  qMax: number;
+  qHeld: boolean;
+  qPress: boolean; // apertou Q desde o último tick (não perde toque rápido)
+  ePress: boolean;
+  eCd: number;
+  eMax: number;
+  eHeld: boolean;
   invulnT: number;
   ult: number; // carga da super magia
   ultT: number; // tempo restante da super magia ativa
@@ -74,7 +85,7 @@ export interface EnemyShot {
 export interface Projectile {
   id: number;
   ownerId: string;
-  kind: "arcano" | "fogo";
+  kind: "arcano" | "fogo" | "adaga";
   x: number;
   y: number;
   vx: number;

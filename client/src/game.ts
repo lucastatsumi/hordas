@@ -62,6 +62,8 @@ interface Tracked<T, M extends Model = Model> {
   state: T;
   target: THREE.Vector3;
   heading: number;
+  faceAngle?: number; // virar para o lado do golpe (heróis)
+  faceUntil?: number;
 }
 
 function allyColor(id: string) {
@@ -90,6 +92,7 @@ export class Game {
   private myId = "";
   private snapshot: Snapshot | null = null;
   private lastInput = "";
+  private lastAim = 0;
   private camTarget = new THREE.Vector3(W / 2, 0, H / 2);
 
   private players = new Map<string, Tracked<PlayerState, PlayerModel>>();
@@ -222,7 +225,7 @@ export class Game {
       (d) =>
         d.kind === "pocao"
           ? createPotionModel()
-          : createItemDropModel(d.rarity ?? "comum", RARITY_INFO[d.rarity ?? "comum"].color),
+          : createItemDropModel(d.rarity ?? "comum", RARITY_INFO[d.rarity ?? "comum"].color, d.model),
       undefined,
       (tr) => {
         this.effects.flash(tr.model.root.position, tr.model.color, 4, 0.4, 0.6);
@@ -235,7 +238,33 @@ export class Game {
       const pos = new THREE.Vector3(fx.x * S, 0, fx.y * S);
       const radius = (fx.radius ?? 60) * S;
       const near = !me || Math.hypot(pos.x - me.x * S, pos.z - me.y * S) < 20;
+      // golpe de um herói: anima o modelo e vira ele para o lado do golpe
+      if (fx.owner && fx.anim) {
+        const hero = this.players.get(fx.owner);
+        if (hero) {
+          hero.model.attack?.(fx.anim);
+          if (fx.angle !== undefined) {
+            hero.faceAngle = Math.atan2(Math.cos(fx.angle), Math.sin(fx.angle));
+            hero.faceUntil = this.clock.elapsedTime + 0.35;
+          }
+        }
+      }
       switch (fx.kind) {
+        case "golpe":
+          this.effects.slash(pos, fx.angle ?? 0, radius * 1.15);
+          break;
+        case "giro":
+          this.effects.slash(pos, fx.angle ?? 0, radius, 0xfff3c4, Math.PI * 2, 0.35);
+          this.effects.ring(pos, 0xffffff, radius, 0.35);
+          if (near) this.shake(0.25);
+          break;
+        case "investida":
+          this.effects.dash(pos);
+          this.effects.burst(pos, 0xd7ccc8, 14, 8);
+          break;
+        case "rolamento":
+          this.effects.smoke(pos, radius);
+          break;
         case "explosao":
           this.effects.explosion(pos, radius);
           break;
@@ -336,7 +365,10 @@ export class Game {
         pos.y += (tr.target.y - pos.y) * Math.min(1, k * 1.6);
         pos.z += dz * k;
         const speed = Math.hypot(dx, dz) * 14;
-        if (speed > 0.3) {
+        if (tr.faceUntil !== undefined && tr.faceUntil > t) {
+          tr.heading = lerpAngle(tr.heading, tr.faceAngle!, 0.45);
+          tr.model.root.rotation.y = tr.heading;
+        } else if (speed > 0.3) {
           tr.heading = lerpAngle(tr.heading, Math.atan2(dx, dz), turn);
           tr.model.root.rotation.y = tr.heading;
         }
@@ -406,6 +438,19 @@ export class Game {
     // na 3ª pessoa o mouse fica "preso" no jogo e girar o mouse gira a câmera.
     // Esc solta o mouse; clicar na tela prende de novo.
     canvas.addEventListener("click", () => this.lockMouse());
+    // botão esquerdo = Q, direito = E (habilidades); o mouse também mira
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.button === 0) this.keys.virtual.q = true;
+      if (e.button === 2) this.keys.virtual.e = true;
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (e.button === 0) this.keys.virtual.q = false;
+      if (e.button === 2) this.keys.virtual.e = false;
+    });
+    window.addEventListener("mousemove", (e) => {
+      this.mouseNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    });
     document.addEventListener("pointerlockchange", () => {
       const locked = document.pointerLockElement === canvas;
       if (!locked && this.camMode === "costas") this.hud.notice("🖱️ Clique na tela para voltar a girar a câmera com o mouse");
@@ -435,6 +480,22 @@ export class Game {
   }
 
   private canvas: HTMLCanvasElement | null = null;
+  private mouseNdc = new THREE.Vector2(0, 0);
+  private raycaster = new THREE.Raycaster();
+  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private lastSend = 0;
+
+  // direção da mira em radianos no mapa (cos, sin) = (x, y)
+  private aimAngle() {
+    if (this.camMode === "costas") return Math.atan2(-Math.cos(this.camYaw), Math.sin(this.camYaw));
+    const me = this.players.get(this.myId);
+    if (!me) return 0;
+    this.raycaster.setFromCamera(this.mouseNdc, this.camera);
+    const hit = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.groundPlane, hit)) return 0;
+    const p = me.model.root.position;
+    return Math.atan2(hit.z - p.z, hit.x - p.x);
+  }
 
   private lockMouse() {
     if (this.camMode !== "costas" || !this.canvas || document.pointerLockElement === this.canvas) return;
@@ -466,11 +527,16 @@ export class Game {
     if (!this.myId) return;
     // yaw arredondado (~1°) para não mandar mensagem a cada pixel de mouse
     const yaw = this.camMode === "costas" ? Math.round(this.camYaw * 60) / 60 : 0;
-    const input = { ...this.keys.state(), yaw };
-    const key = JSON.stringify(input);
-    if (key !== this.lastInput) {
+    const aim = Math.round(this.aimAngle() * 50) / 50;
+    const buttons = { ...this.keys.state(), yaw };
+    const key = JSON.stringify(buttons);
+    const now = performance.now();
+    // botões mudaram = manda já; só a mira mudou = no máximo ~16x por segundo
+    if (key !== this.lastInput || (aim !== this.lastAim && now - this.lastSend > 60)) {
       this.lastInput = key;
-      this.socket.emit("input", input);
+      this.lastAim = aim;
+      this.lastSend = now;
+      this.socket.emit("input", { ...buttons, aim });
     }
   }
 }

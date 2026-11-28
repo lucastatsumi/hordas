@@ -1,7 +1,7 @@
 // Dono: C — Fuzy (menus)
 // Tela inicial: carrega os modelos e deixa escolher o herói. Resolve com o herói escolhido.
 import "./heroSelect.css";
-import { DEFAULT_HERO, HEROES, isHeroId, type HeroId } from "../../../shared/src/protocol";
+import { CLASS_INFO, DEFAULT_HERO, HEROES, HERO_KITS, isHeroId, type HeroId } from "../../../shared/src/protocol";
 
 function savedHero(): HeroId {
   const fromUrl = new URLSearchParams(location.search).get("heroi");
@@ -27,7 +27,8 @@ export function showHeroSelect(parent: HTMLElement, loading: Promise<void>, onPr
         <div class="hs-grid">
           ${HEROES.map(
             (h) => `<button type="button" class="hs-card" data-hero="${h.id}">
-              <span class="hs-icon">${h.icon}</span><b>${h.name}</b><small>${h.desc}</small></button>`,
+              <span class="hs-icon">${h.icon}</span><b>${h.name}</b><em>${CLASS_INFO[h.cls].name}</em><small>${h.desc}</small>
+              <span class="hs-kit" title="Básico automático · Q · E">${HERO_KITS[h.cls].basic.icon} ${HERO_KITS[h.cls].q.icon} ${HERO_KITS[h.cls].e.icon}</span></button>`,
           ).join("")}
         </div>
         <div class="hs-load"><div class="hs-load-fill"></div><span class="hs-load-text">Carregando modelos...</span></div>

@@ -41,6 +41,17 @@ export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HE
     dashCd: 0,
     dashCdMax: DASH_COOLDOWN,
     dashHeld: false,
+    dashDirX: 0,
+    dashDirY: 1,
+    basicCd: 0.5,
+    qCd: 0,
+    qMax: 1,
+    qHeld: false,
+    qPress: false,
+    ePress: false,
+    eCd: 0,
+    eMax: 1,
+    eHeld: false,
     invulnT: 0,
     ult: 0,
     ultT: 0,
@@ -53,7 +64,7 @@ export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HE
     alive: true,
     input: { up: false, down: false, left: false, right: false, jump: false, dash: false, ult: false, yaw: 0 },
     stats: { ...BASE_STATS },
-    spells: { arcano: 1 },
+    spells: {}, // o ataque principal agora vem do kit do herói (heroes.ts); magias extras chegam ao subir de nível
     cooldowns: {},
     equipment: {},
     bag: [],
@@ -81,6 +92,15 @@ export function damagePlayer(p: Player, amount: number) {
     p.hp = 0;
     p.alive = false;
   }
+}
+
+// dash numa direção (Shift, Investida do guerreiro, Rolamento do ladino). invuln = segundos sem tomar dano
+export function startDash(p: Player, dirX: number, dirY: number, time: number, invuln: number) {
+  const len = Math.hypot(dirX, dirY) || 1;
+  p.dashDirX = dirX / len;
+  p.dashDirY = dirY / len;
+  p.dashT = time;
+  p.invulnT = Math.max(p.invulnT, invuln);
 }
 
 export function addUltCharge(p: Player, amount: number) {
@@ -112,7 +132,7 @@ export function updatePlayers(world: World, dt: number) {
     // dash (Shift)
     p.dashCd -= dt;
     if (p.input.dash && !p.dashHeld && p.dashCd <= 0 && p.dashT <= 0) {
-      p.dashT = DASH_TIME;
+      startDash(p, p.dirX, p.dirY, DASH_TIME, 0);
       p.dashCdMax = (DASH_COOLDOWN * 100) / (100 + p.stats.haste);
       p.dashCd = p.dashCdMax;
       world.fx.push({ kind: "dash", x: Math.round(p.x), y: Math.round(p.y) });
@@ -121,8 +141,8 @@ export function updatePlayers(world: World, dt: number) {
 
     if (p.dashT > 0) {
       p.dashT -= dt;
-      p.x += p.dirX * DASH_SPEED * dt;
-      p.y += p.dirY * DASH_SPEED * dt;
+      p.x += p.dashDirX * DASH_SPEED * dt;
+      p.y += p.dashDirY * DASH_SPEED * dt;
     } else {
       p.x += dx * p.stats.moveSpeed * dt;
       p.y += dy * p.stats.moveSpeed * dt;

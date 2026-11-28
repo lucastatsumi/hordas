@@ -581,3 +581,62 @@
 .inv-actions button.danger {
   background: #8a2b3a;
 }
+
+/* ---------- habilidades Q/E ---------- */
+.ability {
+  --edge: #6a1b9a;
+  font-size: 26px;
+}
+.ab-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  background: linear-gradient(#ce93d8, #6a1b9a);
+  opacity: 0.45;
+}
+.ability.ready .ab-fill {
+  opacity: 1;
+}
+.ability.ready {
+  box-shadow: 0 0 14px rgba(206, 147, 216, 0.8);
+}
+
+/* ---------- imagens dos itens ---------- */
+.ico-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.inv-slot .ico {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.inv-cell .ico-img {
+  padding: 3px;
+}
+.item-img {
+  float: left;
+  width: 40px;
+  height: 40px;
+  margin: 0 8px 0 0;
+  object-fit: contain;
+}
+.item::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+.item small.cls {
+  display: block;
+  opacity: 0.6;
+}
+.item small.cls-ok {
+  display: block;
+  color: #ffe066;
+}
