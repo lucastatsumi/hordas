@@ -14,6 +14,10 @@ Escolher nome: http://localhost:5173/?nome=Fulano
 
 Na mesma rede Wi-Fi, os amigos podem abrir `http://SEU-IP:5173`.
 
+## CI
+
+Cada PR para a `main` (e cada push na `main`) roda o GitHub Actions (`.github/workflows/ci.yml`): `npm ci`, `npm run typecheck` e `npm run build` (cliente), em Node 22 (`.nvmrc`, mesma versão do Render). Se o check ficar vermelho, rode os mesmos comandos localmente.
+
 ## Como os 3 trabalham juntos
 
 Leia `CLAUDE.md` (regras) e `TASKS.md` (quem está fazendo o quê).

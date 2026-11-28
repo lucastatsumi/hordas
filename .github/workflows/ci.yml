@@ -1,0 +1,41 @@
+# CI: confere se o projeto compila a cada PR para a main e a cada push na main.
+# Repo privado no plano gratuito tem cota de minutos: um job só, timeout curto
+# e execuções antigas do mesmo PR/branch são canceladas.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checar:
+    name: Typecheck e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # Mesma versão do Render (NODE_VERSION no render.yaml), lida do .nvmrc.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Typecheck (servidor + cliente)
+        run: npm run typecheck
+
+      # O servidor roda direto com tsx (sem build); só o cliente é compilado.
+      - name: Build do cliente
+        run: npm run build

@@ -7,7 +7,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 - [ ] Mapa no jogo: minimapa no HUD + mapa grande (M) — @Fuzy / Claude — branch: feat/minimapa
 - [ ] Mapa: iluminação, céu, neblina e pós-processamento (bloom/vinheta, desligável na qualidade) — @Fuzy / Claude — branch: feat/mapa-luz
-- [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 
 ## A fazer
 
@@ -47,6 +46,8 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
+
+- [x] **CI no GitHub Actions** (branch `ci/github-actions`, Fuzy/Claude). `.github/workflows/ci.yml` roda em todo PR para a `main` e push na `main`: `npm ci`, `npm run typecheck` e `npm run build` (cliente), em Node 22 (`.nvmrc` novo, igual ao `NODE_VERSION` do Render). O `render.yaml` não mudou.
 
 - [x] **Espada em chamas do Cavaleiro** — @Herculano (master) / Claude — branch: feat/espada-de-fogo
   - **C (cliente):** `client/src/render/gltfModels.ts` — `flamingSword()`: a lâmina `1H_Sword` ganha material próprio avermelhado e brilhante, um brilho em volta e labaredas (sprites) que nascem na lâmina e sobem. Só visual; nada muda em A e B.
