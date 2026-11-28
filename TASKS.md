@@ -5,7 +5,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
-_(vazio)_
+- [ ] Inventário com slots de equipamento (arma principal, secundária, cabeça, peito, luvas, botas, amuleto, 2 anéis) + mochila + menu (tecla I) 🤝 — @Herculano (master) / Claude — branch: feat/inventario — mexe em A, B e C
 
 ## A fazer
 
