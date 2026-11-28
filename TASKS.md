@@ -6,6 +6,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 ## Fazendo
 
 - [ ] Mapa no jogo: minimapa no HUD + mapa grande (M) — @Fuzy / Claude — branch: feat/minimapa
+- [ ] Mapa: iluminação, céu, neblina e pós-processamento (bloom/vinheta, desligável na qualidade) — @Fuzy / Claude — branch: feat/mapa-luz
 
 ## A fazer
 
