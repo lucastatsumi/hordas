@@ -46,6 +46,7 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Mapa: vegetação e objetos do cenário** — @Fuzy / Claude — branch: feat/mapa-vegetacao. Só cliente (`client/src/mapa/vegetacao.ts`, `vento.ts`, `qualidade.ts`): tufos de grama e flores instanciados com vento no vertex shader, pedrinhas, árvores/arbustos com variação de tipo, tamanho, cor e inclinação, detalhes em ruínas, acampamento e covis. Nada muda em A e B.
 - [x] **Deploy no Render** — @Herculano (master) / Claude — branch: feat/deploy-render
   - **A (rede):** `server/src/index.ts` agora também entrega o cliente compilado (`client/dist`) com tipos e cache; `client/src/net.ts` em produção conecta no mesmo endereço da página (dev continua na porta 3001). `tsx` virou dependência normal do servidor.
   - **Raiz:** `npm run build` (compila o cliente) e `npm start` (sobe o servidor); `render.yaml` com o serviço `hordas-online` (plano grátis, Node 22, deploy automático a cada push na `main`).
