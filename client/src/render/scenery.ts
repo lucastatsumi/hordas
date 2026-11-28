@@ -3,6 +3,7 @@
 // Tudo é só enfeite (o servidor não tem colisão). Se os modelos não carregarem, stage.ts usa o cenário antigo.
 import * as THREE from "three";
 import { addInstanced, getAsset } from "./assets";
+import { VEGETACAO_FILES, addArbustosVariados, addArvoresVariadas } from "../mapa/vegetacao";
 
 const P = "/models/scenery/";
 const f = (n: string) => P + n + ".glb";
@@ -14,37 +15,15 @@ export const SCENERY_FILES = [
   "bonfire", "well", "barrel", "crate", "hay", "cart", "market_stand", "market_stand_2", "banner",
   "practice_dummy", "target", "fence", "guard_tower",
   "fantasy_house", "fantasy_house_2", "fantasy_house_3", "fantasy_inn", "blacksmith", "bell_tower",
-].map(f);
+].map(f).concat(VEGETACAO_FILES);
 
 export const hasScenery = () => !!getAsset(f("tree"));
 
 type Item = { x: number; z: number; rot: number; scale: number };
 
-// árvores da arena: sorteia o tipo de cada uma (pinheiros e árvores comuns mais frequentes)
+// árvores da arena: tipos, tamanhos, cores e inclinação variados, balançando com o vento (ver mapa/vegetacao.ts)
 export function addSceneryTrees(scene: THREE.Scene, rand: () => number, positions: [number, number, number][]) {
-  const kinds: [string, number, number][] = [
-    // [modelo, peso, altura]
-    ["tree", 3, 6],
-    ["tree_2", 3, 6.5],
-    ["tree_5", 2, 5.5],
-    ["pine_2", 3, 7],
-    ["pine_3", 2, 7.5],
-    ["twisted_tree", 1, 6],
-    ["dead_tree", 1, 5],
-  ];
-  const total = kinds.reduce((s, k) => s + k[1], 0);
-  const groups = new Map<string, Item[]>();
-  for (const [x, z, s] of positions) {
-    let roll = rand() * total;
-    const kind = kinds.find((k) => (roll -= k[1]) <= 0) ?? kinds[0];
-    const list = groups.get(kind[0]) ?? [];
-    list.push({ x, z, rot: rand() * Math.PI * 2, scale: s });
-    groups.set(kind[0], list);
-  }
-  for (const [name, list] of groups) {
-    const h = kinds.find((k) => k[0] === name)![2];
-    addInstanced(scene, f(name), list, h);
-  }
+  addArvoresVariadas(scene, rand, positions);
 }
 
 // pedras marcando a borda da arena
@@ -122,16 +101,9 @@ export function addVillage(scene: THREE.Scene, rand: () => number, cx: number) {
   );
 }
 
-// arbustos espalhados (troca os antigos feitos em código)
+// arbustos espalhados (troca os antigos feitos em código), com variação e vento (ver mapa/vegetacao.ts)
 export function addSceneryBushes(scene: THREE.Scene, rand: () => number, positions: [number, number, number][]) {
-  const kinds: [string, number][] = [
-    ["bush", 1.3],
-    ["bush_with_flowers", 1.3],
-    ["fern", 0.9],
-  ];
-  const groups: Item[][] = kinds.map(() => []);
-  for (const [x, z, s] of positions) groups[Math.floor(rand() * kinds.length)].push({ x, z, rot: rand() * Math.PI * 2, scale: s });
-  kinds.forEach(([name, h], i) => addInstanced(scene, f(name), groups[i], h, false));
+  addArbustosVariados(scene, rand, positions);
 }
 
 // montinhos de pedra com flores e cogumelos (no lugar dos cristais, que não combinavam com o tema medieval)

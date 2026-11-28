@@ -14,6 +14,7 @@ import {
 import { WORLD } from "../../../shared/src/protocol";
 import { createTerrain, terrainHeight } from "../mapa/terreno";
 import { criarAtmosfera } from "../mapa/luz";
+import { addVegetacao, registrarLocal } from "../mapa/vegetacao";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
 export const S = 1 / 20;
@@ -46,7 +47,6 @@ export function createStage(scene: THREE.Scene): Stage {
   addForest(scene, rand, pad);
   if (hasScenery()) addSceneryBorderRocks(scene, rand, W, H);
   else addBorderRocks(scene, rand);
-  addDecor(scene, rand);
   const animated = addProps(scene, rng(4242));
   if (hasScenery()) {
     // cenário medieval (.glb): acampamento no centro e vila fora do mapa
@@ -54,6 +54,8 @@ export function createStage(scene: THREE.Scene): Stage {
     addVillage(scene, rng(99), W / 2);
     addBossLairs(scene, rng(55), W, H);
   }
+  const vegetacao = addVegetacao(scene, W, H); // grama, flores, pedrinhas e detalhes (mapa/vegetacao.ts)
+  animated.push((t) => vegetacao.update(t));
 
   return {
     follow(x, z) {
@@ -107,6 +109,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const ruin = new THREE.Group();
     ruin.position.set(cx, 0, cz);
     ruin.rotation.y = rand() * Math.PI;
+    registrarLocal("ruina", cx, cz, 6);
     for (let tx = -2; tx <= 2; tx++) {
       for (let tz = -2; tz <= 2; tz++) {
         if (rand() < 0.25) continue;
@@ -151,6 +154,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const pond = new THREE.Group();
     pond.position.set(cx, 0, cz);
     const r = 3 + rand() * 2.5;
+    registrarLocal("lago", cx, cz, r + 0.4);
     const water = new THREE.Mesh(new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2), waterMat);
     water.position.y = 0.04;
     water.scale.set(1, 1, 0.7 + rand() * 0.3);
@@ -182,6 +186,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   for (const [cx, cz] of scatter(rand, 6, 18, taken)) {
     const fire = new THREE.Group();
     fire.position.set(cx, 0, cz);
+    registrarLocal("fogueira", cx, cz, 2.6);
     for (let i = 0; i < 4; i++) {
       const log = new THREE.Mesh(logGeo, woodMat);
       log.rotation.z = Math.PI / 2;
@@ -389,53 +394,4 @@ function addBorderRocks(scene: THREE.Scene, rand: () => number) {
   rocks.castShadow = true;
   rocks.receiveShadow = true;
   scene.add(rocks);
-}
-
-// Grama, flores e pedrinhas dentro da arena (só enfeite, sem colisão)
-function addDecor(scene: THREE.Scene, rand: () => number) {
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const color = new THREE.Color();
-  const up = new THREE.Vector3(0, 1, 0);
-
-  const grass = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.08, 0.45, 3).translate(0, 0.22, 0),
-    new THREE.MeshStandardMaterial({ flatShading: true }),
-    5000,
-  );
-  for (let i = 0; i < grass.count; i++) {
-    const s = 0.7 + rand() * 0.8;
-    q.setFromAxisAngle(up, rand() * 6);
-    m.compose(new THREE.Vector3(rand() * W, 0, rand() * H), q, new THREE.Vector3(s, s, s));
-    grass.setMatrixAt(i, m);
-    grass.setColorAt(i, color.setHSL(0.25 + rand() * 0.07, 0.55, 0.32 + rand() * 0.15));
-  }
-  scene.add(grass);
-
-  const flowers = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(0.1, 0).translate(0, 0.3, 0),
-    new THREE.MeshStandardMaterial({ flatShading: true }),
-    900,
-  );
-  const flowerColors = [0xff8fb1, 0xffe066, 0xffffff, 0xb39ddb];
-  for (let i = 0; i < flowers.count; i++) {
-    m.makeTranslation(rand() * W, 0, rand() * H);
-    flowers.setMatrixAt(i, m);
-    flowers.setColorAt(i, color.setHex(flowerColors[Math.floor(rand() * flowerColors.length)]));
-  }
-  scene.add(flowers);
-
-  const pebbles = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ color: 0x9aa0a6, flatShading: true }),
-    160,
-  );
-  for (let i = 0; i < pebbles.count; i++) {
-    const s = 0.15 + rand() * 0.35;
-    q.setFromAxisAngle(up, rand() * 6);
-    m.compose(new THREE.Vector3(rand() * W, s * 0.3, rand() * H), q, new THREE.Vector3(s, s * 0.6, s));
-    pebbles.setMatrixAt(i, m);
-  }
-  pebbles.castShadow = true;
-  scene.add(pebbles);
 }
