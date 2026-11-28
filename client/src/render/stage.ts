@@ -15,6 +15,7 @@ import { WORLD } from "../../../shared/src/protocol";
 import { createTerrain, terrainHeight } from "../mapa/terreno";
 import { criarAtmosfera } from "../mapa/luz";
 import { addVegetacao, registrarLocal } from "../mapa/vegetacao";
+import { criarAmbiente } from "../mapa/ambiente";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
 export const S = 1 / 20;
@@ -57,12 +58,16 @@ export function createStage(scene: THREE.Scene): Stage {
   const vegetacao = addVegetacao(scene, W, H); // grama, flores, pedrinhas e detalhes (mapa/vegetacao.ts)
   animated.push((t) => vegetacao.update(t));
 
+  const ambiente = criarAmbiente(scene); // água, fogueiras, cristais e partículas (mapa/ambiente.ts)
+
   return {
     follow(x, z) {
       atmosfera.follow(x, z);
+      ambiente.follow(x, z);
     },
     update(t) {
       for (const fn of animated) fn(t);
+      ambiente.update(t);
     },
   };
 }
@@ -159,6 +164,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     water.position.y = 0.04;
     water.scale.set(1, 1, 0.7 + rand() * 0.3);
     water.receiveShadow = true;
+    water.userData.agua = true; // vira água estilizada em mapa/agua.ts
     pond.add(water);
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2 + rand() * 0.3;
@@ -187,6 +193,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const fire = new THREE.Group();
     fire.position.set(cx, 0, cz);
     registrarLocal("fogueira", cx, cz, 2.6);
+    fire.userData.fogueira = { y: 0.2, s: 1 }; // chama/brasas em mapa/ambiente.ts
     for (let i = 0; i < 4; i++) {
       const log = new THREE.Mesh(logGeo, woodMat);
       log.rotation.z = Math.PI / 2;
@@ -237,6 +244,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const mat = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.1, flatShading: true, transparent: true, opacity: 0.9 });
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
+    group.userData.cristal = c; // halo em mapa/ambiente.ts
     const n = 3 + Math.floor(rand() * 4);
     for (let i = 0; i < n; i++) {
       const cr = new THREE.Mesh(crystalGeo, mat);
