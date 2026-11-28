@@ -1,6 +1,6 @@
 // Dono: C — Fuzy (visual)
 // Pós-processamento leve: bloom suave (magias, gemas, fogo, sol) + vinheta discreta + ACES.
-// Na qualidade "baixa" desenha direto na tela, sem nada disso.
+// Qualidade "alta" e "media" usam o pós (a "media" sem retina); "baixa" desenha direto na tela, sem nada disso.
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
@@ -29,6 +29,16 @@ const VinhetaShader = {
     }`,
 };
 
+/** Bloom ligado nesta qualidade? */
+export const temBloom = (q: Qualidade) => q !== "baixa";
+
+/**
+ * Multiplicador de brilho para shaders próprios (chamas, brasas, halos de ambiente.ts):
+ * 1 sem bloom; > 1 com bloom, para passarem do limiar e "acenderem". Use direto como uniform.
+ */
+export const brilhoBloom = { value: 1 };
+const BRILHO_SHADER = 1.6;
+
 // materiais que devem brilhar (o bloom só pega o que passa de ~1.0 de luz)
 const brilhantes: { mat: THREE.Material; cor?: THREE.Color; emissivo?: number; k: number }[] = [];
 
@@ -49,7 +59,7 @@ export function marcarBrilho(mats: THREE.Material[], k = 2.5) {
     if (mat instanceof THREE.MeshStandardMaterial) brilhantes.push({ mat, emissivo: mat.emissiveIntensity, k });
     else if ("color" in mat && mat.color instanceof THREE.Color) brilhantes.push({ mat, cor: mat.color.clone(), k });
   }
-  aplicarBrilho(QUALIDADE === "alta");
+  aplicarBrilho(temBloom(QUALIDADE));
 }
 
 export interface PosProcesso {
@@ -84,13 +94,14 @@ export function criarPosProcesso(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   };
   aoMudarQualidade((q) => {
     qual = q;
-    aplicarBrilho(q === "alta");
+    aplicarBrilho(temBloom(q));
+    brilhoBloom.value = temBloom(q) ? BRILHO_SHADER : 1;
     ajustar();
   });
 
   return {
     render() {
-      if (qual === "alta") composer.render();
+      if (temBloom(qual)) composer.render();
       else renderer.render(scene, camera);
     },
     setSize() {

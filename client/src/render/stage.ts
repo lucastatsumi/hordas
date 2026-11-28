@@ -184,10 +184,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     animated.push((t) => (waterMat.color.setHSL(0.55, 0.6, 0.52 + Math.sin(t * 1.5) * 0.02)));
   }
 
-  // --- fogueiras com luz piscando ---
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa000 });
-  const flameInner = new THREE.MeshBasicMaterial({ color: 0xffee58 });
-  const flameGeo = new THREE.ConeGeometry(0.4, 1.1, 6).translate(0, 0.55, 0);
+  // --- fogueiras (a chama, as brasas e a luz tremendo ficam em mapa/ambiente.ts) ---
   const logGeo = new THREE.CylinderGeometry(0.15, 0.15, 1.4, 6);
   for (const [cx, cz] of scatter(rand, 6, 18, taken)) {
     const fire = new THREE.Group();
@@ -209,14 +206,9 @@ function addProps(scene: THREE.Scene, rand: () => number) {
       stone.position.set(Math.cos(a) * 0.9, 0.1, Math.sin(a) * 0.9);
       fire.add(stone);
     }
-    const flame = new THREE.Mesh(flameGeo, flameMat);
-    flame.position.y = 0.2;
-    const inner = new THREE.Mesh(flameGeo, flameInner);
-    inner.scale.setScalar(0.55);
-    inner.position.y = 0.2;
-    const light = new THREE.PointLight(0xff8f00, 18, 12, 1.6);
+    const light = new THREE.PointLight(0xff8f00, 18, 12, 1.6); // uma luz só por fogueira; ambiente.ts faz ela tremer
     light.position.y = 1.2;
-    fire.add(flame, inner, light);
+    fire.add(light);
     // logs sentados em volta
     const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 2.2, 7), woodMat);
     seat.rotation.z = Math.PI / 2;
@@ -224,14 +216,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     seat.castShadow = true;
     fire.add(seat);
     scene.add(fire);
-    const phase = rand() * 10;
-    animated.push((t) => {
-      const f = Math.sin(t * 13 + phase) * 0.5 + Math.sin(t * 7.3 + phase) * 0.5;
-      flame.scale.set(1 + f * 0.1, 1 + f * 0.25, 1 + f * 0.1);
-      inner.scale.set(0.55, 0.55 + f * 0.15, 0.55);
-      flame.rotation.y = t * 2;
-      light.intensity = 16 + f * 5;
-    });
+    rand(); // fase da chama antiga: gasta o número para o resto do cenário continuar no mesmo lugar
   }
 
   // --- cristais brilhantes (com os modelos .glb: montinhos de pedra com flores) ---
@@ -318,7 +303,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   bushes.castShadow = true;
   if (!hasScenery()) scene.add(bushes);
 
-  // --- cogumelos pequenos de enfeite ---
+  // --- cogumelos pequenos de enfeite (só no cenário sem .glb: com os modelos, mapa/vegetacao.ts põe cogumelos) ---
   const capGeo = new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.28, 0);
   const stemGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.3, 6).translate(0, 0.15, 0);
   const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ flatShading: true }), 220);
@@ -331,7 +316,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     stems.setMatrixAt(i, m);
     caps.setColorAt(i, color.setHex(capColors[Math.floor(rand() * capColors.length)]));
   }
-  scene.add(caps, stems);
+  if (!hasScenery()) scene.add(caps, stems);
 
   return animated;
 }

@@ -6,8 +6,9 @@
 import * as THREE from "three";
 import { getAsset } from "../render/assets";
 import { WORLD } from "../../../shared/src/protocol";
-import { QUALIDADE } from "./qualidade";
-import { comVento, tempoVento } from "./vento";
+import { aoMudarQualidade, porQualidade, QUALIDADE } from "./qualidade";
+import { terrainHeight } from "./terreno";
+import { comVento, tempoVento, ventoLigado } from "./vento";
 
 const MODELOS = "/models/scenery/";
 const glb = (n: string) => MODELOS + n + ".glb";
@@ -19,7 +20,8 @@ export const VEGETACAO_FILES = [
   "tall_grass", "grass",
 ].map(glb);
 
-const DENSIDADE = { baixa: 0.3, media: 0.6, alta: 1 }[QUALIDADE];
+// fração da grama/flores desenhada em cada qualidade (tudo é criado na "alta" e muda na hora com F8)
+const fracaoGrama = () => porQualidade(0.3, 0.6, 1);
 
 // ---------- locais registrados pelo cenário (ruínas, lagos, fogueiras) ----------
 
@@ -88,7 +90,9 @@ export function addInstancedVariado(
   const e = new THREE.Euler();
   const place = items.map(({ x, z, rot, scale, tilt = 0 }) => {
     e.set(tilt * Math.cos(rot * 3.1), rot, tilt * Math.sin(rot * 3.1), "YXZ");
-    return new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), q.setFromEuler(e), new THREE.Vector3(scale, scale, scale));
+    // apoia no chão (fora da arena há morros: client/src/mapa/terreno.ts); afunda um tiquinho para não flutuar na encosta
+    const y = terrainHeight(x, z) - 0.05 * scale;
+    return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromEuler(e), new THREE.Vector3(scale, scale, scale));
   });
   const temCor = items.some((i) => i.tint);
   const branco = new THREE.Color(1, 1, 1);
@@ -258,7 +262,7 @@ export function addVegetacao(scene: THREE.Scene, W: number, H: number): Vegetaca
 
   // --- tufos de grama ---
   const rand = rng(2024);
-  const qtdGrama = Math.round(16000 * DENSIDADE);
+  const qtdGrama = 16000;
   const grama = new THREE.InstancedMesh(
     geometriaTufo(),
     comVento(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.09, 0.45),
@@ -276,7 +280,7 @@ export function addVegetacao(scene: THREE.Scene, W: number, H: number): Vegetaca
     const z = 1 + rand() * (H - 2);
     if (rand() > densidade(x, z)) continue;
     const s = 0.34 + rand() * 0.24;
-    m.compose(v.set(x, 0, z), q.setFromAxisAngle(up, rand() * Math.PI * 2), sc.set(s * (0.9 + rand() * 0.4), s, s * (0.9 + rand() * 0.4)));
+    m.compose(v.set(x, terrainHeight(x, z), z), q.setFromAxisAngle(up, rand() * Math.PI * 2), sc.set(s * (0.9 + rand() * 0.4), s, s * (0.9 + rand() * 0.4)));
     grama.setMatrixAt(n, m);
     // verde vivo no centro, mais seco/oliva nas zonas de fora (mesmas distâncias das zonas do servidor)
     const seco = THREE.MathUtils.smoothstep(Math.hypot(x - cx, z - cz), 26, 70);
@@ -284,6 +288,7 @@ export function addVegetacao(scene: THREE.Scene, W: number, H: number): Vegetaca
     grama.setColorAt(n, cor);
     n++;
   }
+  const totalGrama = n;
   grama.count = n;
   grama.receiveShadow = true;
   grama.computeBoundingSphere();
@@ -291,7 +296,7 @@ export function addVegetacao(scene: THREE.Scene, W: number, H: number): Vegetaca
 
   // --- flores em manchinhas ---
   const { caule, cabeca, miolo } = geometriaFlor();
-  const qtdFlor = Math.round(2600 * DENSIDADE);
+  const qtdFlor = 2600;
   const matCaule = comVento(new THREE.MeshLambertMaterial({ color: 0x5f9a3c, side: THREE.DoubleSide }), 0.06, 0.3);
   const matCabeca = comVento(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 0.06, 0.3);
   const matMiolo = comVento(new THREE.MeshLambertMaterial({ color: 0xffd54f }), 0.06, 0.3);
@@ -309,24 +314,31 @@ export function addVegetacao(scene: THREE.Scene, W: number, H: number): Vegetaca
     // cada mancha tem uma cor predominante
     const ci = rf() < 0.75 ? Math.floor(mancha * 97) % coresFlor.length : Math.floor(rf() * coresFlor.length);
     const s = 0.8 + rf() * 0.6;
-    m.compose(v.set(x, 0, z), q.setFromAxisAngle(up, rf() * Math.PI * 2), sc.set(s, s, s));
+    m.compose(v.set(x, terrainHeight(x, z), z), q.setFromAxisAngle(up, rf() * Math.PI * 2), sc.set(s, s, s));
     caules.setMatrixAt(n, m);
     cabecas.setMatrixAt(n, m);
     miolos.setMatrixAt(n, m);
     cabecas.setColorAt(n, cor.setHex(coresFlor[ci]));
     n++;
   }
+  const totalFlor = n;
   for (const f of [caules, cabecas, miolos]) {
     f.count = n;
     f.computeBoundingSphere();
     scene.add(f);
   }
+  // as posições foram sorteadas em ordem aleatória: desenhar só as primeiras N continua espalhado por igual
+  aoMudarQualidade(() => {
+    const k = fracaoGrama();
+    grama.count = Math.round(totalGrama * k);
+    for (const f of [caules, cabecas, miolos]) f.count = Math.round(totalFlor * k);
+  });
 
   // --- pedrinhas variadas (modelos de pedra em miniatura, com tons diferentes) ---
   const rp = rng(555);
   const pedras = ["rock_medium", "rock_medium_2", "rock_medium_3"];
   const pedrinhas: ItemVariado[][] = pedras.map(() => []);
-  for (let i = 0; i < 150 * DENSIDADE; i++) {
+  for (let i = 0; i < 150 * porQualidade(0.3, 0.6, 1, QUALIDADE); i++) {
     const x = 2 + rp() * (W - 4);
     const z = 2 + rp() * (H - 4);
     if (densidade(x, z) === 0 || Math.hypot(x - cx, z - cz) < 10) continue;
@@ -346,7 +358,7 @@ export function addVegetacao(scene: THREE.Scene, W: number, H: number): Vegetaca
 
   return {
     update(t) {
-      tempoVento.value = t;
+      if (ventoLigado()) tempoVento.value = t; // na "baixa" o vento para
     },
   };
 }

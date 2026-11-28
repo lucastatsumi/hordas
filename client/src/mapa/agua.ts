@@ -91,6 +91,8 @@ const fragment = /* glsl */ `
 export interface Agua {
   material: THREE.ShaderMaterial;
   update(t: number, ceu?: THREE.Color): void;
+  /** troca o detalhe da água na hora (a "baixa" tira a 2ª camada de ondas e o brilho) */
+  setQualidade(q: Qualidade): void;
 }
 
 export function criarAgua(qualidade: Qualidade): Agua {
@@ -117,6 +119,12 @@ export function criarAgua(qualidade: Qualidade): Agua {
     update(t, ceu) {
       material.uniforms.uTime.value = t;
       if (ceu) material.uniforms.uSky.value.copy(ceu);
+    },
+    setQualidade(q) {
+      const alta = q !== "baixa";
+      if (alta === "ALTA" in material.defines) return;
+      material.defines = alta ? { ALTA: "" } : {};
+      material.needsUpdate = true;
     },
   };
 }

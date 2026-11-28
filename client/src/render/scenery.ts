@@ -45,9 +45,8 @@ export function addCamp(scene: THREE.Scene, rand: () => number, cx: number, cz: 
   addInstanced(scene, f("bonfire"), [{ x: cx + 4, z: cz - 3, rot: 0, scale: 1 }], 1.0);
   const fire = new THREE.PointLight(0xff9a3c, 12, 14, 1.6);
   fire.position.set(cx + 4, 1.2, cz - 3);
-  fire.userData.fogueira = { y: 0.25, s: 1.4 }; // chama/brasas em mapa/ambiente.ts
+  fire.userData.fogueira = { y: 0.25, s: 1.4 }; // chama/brasas e a luz tremendo: mapa/ambiente.ts
   scene.add(fire);
-  animated.push((t) => (fire.intensity = 10 + Math.sin(t * 13) * 2 + Math.sin(t * 7.3) * 1.5));
 
   addInstanced(scene, f("well"), [{ x: cx - 5, z: cz + 3, rot: 0.4, scale: 1 }], 2.6);
   addInstanced(scene, f("market_stand"), [at(11, 0.6)], 3);

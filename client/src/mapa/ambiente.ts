@@ -5,10 +5,12 @@
 //  - cristais com brilho pulsante + halo (userData.cristal e cristais nos covis dos chefes)
 //  - partículas de ambiente em volta da câmera: vaga-lumes, poeira/pólen e folhas caindo
 // Tudo em poucos draw calls (geometria instanciada / Points) e animado na GPU.
-// Quantidade de partículas e detalhes dependem de QUALIDADE (qualidade.ts).
+// Quantidade de partículas e detalhes dependem da qualidade (qualidade.ts) e mudam na hora com F8.
+// Chamas, brasas e halos usam brilhoBloom (posProcesso.ts) para acender no bloom quando ele está ligado.
 import * as THREE from "three";
 import { criarAgua } from "./agua";
-import { QUALIDADE } from "./qualidade";
+import { brilhoBloom } from "./posProcesso";
+import { aoMudarQualidade, porQualidade, QUALIDADE } from "./qualidade";
 
 /** Marca de fogueira: altura da base da chama e escala (x/z vêm da posição do objeto marcado). */
 export interface MarcaFogueira {
@@ -20,9 +22,6 @@ export interface Ambiente {
   follow(x: number, z: number): void;
   update(t: number): void;
 }
-
-const Q = { baixa: 0, media: 1, alta: 2 }[QUALIDADE];
-const pick = (baixa: number, media: number, alta: number) => [baixa, media, alta][Q];
 
 // escala de tamanho de ponto (px por unidade a 1 de distância), atualizada a cada frame
 const pointScale = { value: 600 };
@@ -59,6 +58,7 @@ export function criarAmbiente(scene: THREE.Scene): Ambiente {
 
   // ---------- água ----------
   const agua = criarAgua(QUALIDADE);
+  aoMudarQualidade((q) => agua.setQualidade(q));
   for (const m of aguas) {
     m.material = agua.material;
     m.receiveShadow = false;
@@ -82,8 +82,17 @@ export function criarAmbiente(scene: THREE.Scene): Ambiente {
   });
   if (fires.length) {
     scene.add(makeFlames(fires, time));
-    if (Q > 0) scene.add(makeEmbers(fires, pick(0, 6, 12), time));
-    if (Q > 0) scene.add(makeGlows(fires, time));
+    // brasas: criadas na quantidade da "alta"; as outras qualidades desenham só o começo da lista
+    const EMBERS = 12;
+    const embers = makeEmbers(fires, EMBERS, time);
+    const glows = makeGlows(fires, time);
+    scene.add(embers, glows);
+    aoMudarQualidade((q) => {
+      const n = porQualidade(0, 6, EMBERS, q);
+      embers.geometry.setDrawRange(0, n * fires.length);
+      embers.visible = n > 0;
+      glows.visible = q !== "baixa";
+    });
     updaters.push((t) => {
       for (const f of fires) {
         if (!f.light) continue;
@@ -104,16 +113,24 @@ export function criarAmbiente(scene: THREE.Scene): Ambiente {
     });
     return { x: p.x, z: p.z, y: 1, cor, size: 3.2 };
   });
-  crystalSpots.push(...addLairCrystals(scene, updaters));
+  crystalSpots.push(...addLairCrystals(scene, updaters, porQualidade(3, 4, 5)));
   if (crystalSpots.length) scene.add(makeHalos(crystalSpots, time));
 
   // ---------- partículas de ambiente ----------
-  const nFire = pick(0, 30, 60);
-  const nDust = pick(0, 70, 150);
-  const nLeaf = pick(8, 20, 40);
-  if (nFire) scene.add(makeFireflies(nFire, time, center));
-  if (nDust) scene.add(makeDust(nDust, time, center));
-  if (nLeaf) scene.add(makeLeaves(nLeaf, time, center));
+  // criadas na quantidade da "alta"; cada qualidade desenha só uma parte (drawRange)
+  const particulas: [THREE.Points, [number, number, number]][] = [
+    [makeFireflies(60, time, center), [0, 30, 60]],
+    [makeDust(150, time, center), [0, 70, 150]],
+    [makeLeaves(40, time, center), [8, 20, 40]],
+  ];
+  for (const [p] of particulas) scene.add(p);
+  aoMudarQualidade((q) => {
+    for (const [p, [b, m, a]] of particulas) {
+      const n = porQualidade(b, m, a, q);
+      p.geometry.setDrawRange(0, n);
+      p.visible = n > 0;
+    }
+  });
 
   window.addEventListener("resize", updatePointScale);
 
@@ -178,7 +195,7 @@ function instAttrs(g: THREE.InstancedBufferGeometry, items: { pos: THREE.Vector3
   g.setAttribute("aColor", new THREE.InstancedBufferAttribute(col, 3));
 }
 
-function noCull(o: THREE.Object3D) {
+function noCull<T extends THREE.Object3D>(o: T): T {
   o.frustumCulled = false; // posições vêm do shader
   return o;
 }
@@ -193,6 +210,7 @@ function makeFlames(fires: { pos: THREE.Vector3; s: number; phase: number }[], t
     fragmentShader: /* glsl */ `
       #include <fog_pars_fragment>
       uniform float uTime;
+      uniform float uBrilho;
       varying vec2 vUv;
       varying float vPhase;
       ${NOISE}
@@ -211,7 +229,7 @@ function makeFlames(fires: { pos: THREE.Vector3; s: number; phase: number }[], t
         vec3 col = vec3(0.95, 0.25, 0.08);
         col = mix(col, vec3(1.0, 0.55, 0.1), step(0.28, f));
         col = mix(col, vec3(1.0, 0.92, 0.45), step(0.55, f));
-        gl_FragColor = vec4(col * 1.25, 1.0);
+        gl_FragColor = vec4(col * 1.25 * uBrilho, 1.0);
         #include <fog_fragment>
       }
     `,
@@ -219,6 +237,7 @@ function makeFlames(fires: { pos: THREE.Vector3; s: number; phase: number }[], t
     toneMapped: false,
   });
   mat.uniforms.uTime = time;
+  mat.uniforms.uBrilho = brilhoBloom;
   return noCull(new THREE.Mesh(g, mat));
 }
 
@@ -272,18 +291,19 @@ function makeEmbers(fires: { pos: THREE.Vector3; s: number }[], perFire: number,
   const n = fires.length * perFire;
   const pos = new Float32Array(n * 3);
   const seed = new Float32Array(n);
-  fires.forEach((f, i) => {
-    for (let j = 0; j < perFire; j++) {
-      const k = i * perFire + j;
+  // intercaladas (fogueira 0, 1, 2..., de novo 0, 1, 2...): cortar o fim da lista tira brasas de todas por igual
+  for (let j = 0; j < perFire; j++) {
+    fires.forEach((f, i) => {
+      const k = j * fires.length + i;
       f.pos.toArray(pos, k * 3);
       seed[k] = Math.random();
-    }
-  });
+    });
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: time, uScale: pointScale },
+    uniforms: { uTime: time, uScale: pointScale, uBrilho: brilhoBloom },
     vertexShader: /* glsl */ `
       uniform float uTime;
       uniform float uScale;
@@ -303,12 +323,13 @@ function makeEmbers(fires: { pos: THREE.Vector3; s: number }[], perFire: number,
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float uBrilho;
       varying float vLife;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
         if (d > 1.0) discard;
         vec3 col = mix(vec3(1.0, 0.85, 0.35), vec3(1.0, 0.3, 0.05), vLife);
-        gl_FragColor = vec4(col * (1.0 - d * 0.5), 1.0 - smoothstep(0.6, 1.0, vLife));
+        gl_FragColor = vec4(col * (1.0 - d * 0.5) * uBrilho, 1.0 - smoothstep(0.6, 1.0, vLife));
       }
     `,
     transparent: true,
@@ -320,7 +341,7 @@ function makeEmbers(fires: { pos: THREE.Vector3; s: number }[], perFire: number,
 }
 
 // cristais roxos em volta dos covis dos chefes (mesmas posições do servidor: 380 px dos cantos)
-function addLairCrystals(scene: THREE.Scene, updaters: ((t: number) => void)[]) {
+function addLairCrystals(scene: THREE.Scene, updaters: ((t: number) => void)[], perCluster: number) {
   const W = 3000 / 20;
   const m = 380 / 20;
   const lairs: [number, number][] = [
@@ -329,7 +350,6 @@ function addLairCrystals(scene: THREE.Scene, updaters: ((t: number) => void)[]) 
     [m, W - m],
     [W - m, W - m],
   ];
-  const perCluster = pick(3, 4, 5);
   const clustersPerLair = 3;
   const total = lairs.length * clustersPerLair * perCluster;
   const color = 0xb388ff;
@@ -370,7 +390,7 @@ function addLairCrystals(scene: THREE.Scene, updaters: ((t: number) => void)[]) 
   }
   mesh.castShadow = true;
   scene.add(mesh);
-  updaters.push((t) => (mat.emissiveIntensity = 0.7 + Math.sin(t * 2.2) * 0.3));
+  updaters.push((t) => (mat.emissiveIntensity = (0.7 + Math.sin(t * 2.2) * 0.3) * brilhoBloom.value));
   return spots;
 }
 
@@ -387,6 +407,7 @@ function makeHalos(spots: { x: number; z: number; y: number; cor: number; size: 
     fragmentShader: /* glsl */ `
       #include <fog_pars_fragment>
       uniform float uTime;
+      uniform float uBrilho;
       varying vec2 vUv;
       varying float vPhase;
       varying vec3 vColor;
@@ -394,7 +415,7 @@ function makeHalos(spots: { x: number; z: number; y: number; cor: number; size: 
         float d = length(vUv - 0.5) * 2.0;
         float pulse = 0.75 + 0.25 * sin(uTime * 2.2 + vPhase);
         float a = pow(max(1.0 - d, 0.0), 2.5) * 0.55 * pulse;
-        gl_FragColor = vec4(vColor * a, 1.0);
+        gl_FragColor = vec4(vColor * a * mix(1.0, uBrilho, 0.5), 1.0);
         #include <fog_fragment>
       }
     `,
@@ -405,6 +426,7 @@ function makeHalos(spots: { x: number; z: number; y: number; cor: number; size: 
     toneMapped: false,
   });
   mat.uniforms.uTime = time;
+  mat.uniforms.uBrilho = brilhoBloom;
   return noCull(new THREE.Mesh(g, mat));
 }
 

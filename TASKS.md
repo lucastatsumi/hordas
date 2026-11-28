@@ -46,18 +46,16 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
-- [x] **Terreno do mapa** — @Fuzy / Claude (swarm do gráfico do mapa) — branch: feat/mapa-terreno
-  - **C (cliente):** novo `client/src/mapa/terreno.ts` (chão com grama em manchas + granulado, trilhas de terra do acampamento até a vila e os covis, praça de terra na fogueira, pedra aflorando nas zonas longe, chão queimado nos covis, cascalho sob as pedras da borda, chão de floresta e morros do lado de fora). `terrainHeight(x, z)` exportado para quem põe coisas fora da arena. `client/src/mapa/qualidade.ts` (`QUALIDADE`: `?q=baixa|media|alta`). Em `render/stage.ts`: o plano verde e as manchas de terra antigas saíram, e as árvores da floresta acompanham a altura do terreno.
-  - Só visual: dentro da arena o chão continua praticamente plano (no máximo ~5 cm). Nada muda em A e B.
-- [x] **Mapa: iluminação, céu e pós-processamento** — @Fuzy / Claude — branch: feat/mapa-luz
-  - Novo `client/src/mapa/`: `luz.ts` (céu em gradiente com sol, neblina da cor do horizonte, hemisférica + sol com sombra estável), `posProcesso.ts` (bloom suave + vinheta + ACES) e `qualidade.ts` (`?qualidade=baixa` ou **F8**; "baixa" desliga bloom/vinheta, sombra 1024, sem retina).
-  - `stage.ts` e `game.ts` só chamam os módulos; `models.ts`/`effects.ts` marcam com `marcarBrilho` os materiais que brilham no bloom (gema, tiros, fogo, magias, olhos).
+- [x] **Gráfico do mapa: terreno + luz + vegetação + água** — @Fuzy / Claude — branch: feat/mapa-integrado (junta e substitui os PRs #1–#4: feat/mapa-vegetacao, feat/mapa-agua, feat/mapa-luz, feat/mapa-terreno)
+  - **C (cliente), só visual — nada muda em A e B, nem em `server/` ou `shared/`.** Módulos em `client/src/mapa/`:
+    - `terreno.ts`: chão pintado (grama em manchas, trilhas do acampamento até a vila e os covis, pedra nas zonas longe, chão queimado nos covis, cascalho na borda, morros fora da arena). Exporta `terrainHeight(x, z)` (dentro da arena ≈ plano).
+    - `luz.ts` + `posProcesso.ts`: céu em gradiente com sol, neblina da cor do horizonte, sombra estável; bloom + vinheta + ACES. `marcarBrilho` (models/effects) e `brilhoBloom` (chamas, brasas e cristais de `ambiente.ts`) fazem o que brilha pegar o bloom.
+    - `vegetacao.ts` + `vento.ts`: grama/flores instanciadas com vento, árvores e arbustos variados, detalhes em ruínas/acampamento/covis — tudo apoiado em `terrainHeight` (os detalhes dos covis que caem fora da arena sobem nos morros).
+    - `agua.ts` + `ambiente.ts`: lagos em shader, chama/brasas/brilho no chão das fogueiras, cristais nos covis, vaga-lumes/poeira/folhas.
+    - `qualidade.ts` (um só): `baixa`/`media`/`alta` por `?qualidade=` (ou `?q=`), **F8** alterna, salvo no `localStorage`. Bloom/sombra/retina, quantidade de grama e flores, vento, partículas e detalhe da água mudam na hora; a resolução do terreno vale a partir do próximo carregamento.
+  - `render/stage.ts`/`scenery.ts`: sem duplicatas — uma luz por fogueira (só `ambiente.ts` faz ela tremer; saíram as chamas de cone e o tremido antigo), a grama/flores/pedrinhas antigas e os cogumelos feitos em código saíram (ficam só no cenário sem `.glb`). `game.ts` desenha pelo `posProcesso`.
 - [x] **Espada em chamas do Cavaleiro** — @Herculano (master) / Claude — branch: feat/espada-de-fogo
   - **C (cliente):** `client/src/render/gltfModels.ts` — `flamingSword()`: a lâmina `1H_Sword` ganha material próprio avermelhado e brilhante, um brilho em volta e labaredas (sprites) que nascem na lâmina e sobem. Só visual; nada muda em A e B.
-- [x] **Mapa: vegetação e objetos do cenário** — @Fuzy / Claude — branch: feat/mapa-vegetacao. Só cliente (`client/src/mapa/vegetacao.ts`, `vento.ts`, `qualidade.ts`): tufos de grama e flores instanciados com vento no vertex shader, pedrinhas, árvores/arbustos com variação de tipo, tamanho, cor e inclinação, detalhes em ruínas, acampamento e covis. Nada muda em A e B.
-- [x] **Mapa: água e efeitos ambientais** — @Fuzy / Claude — branch: feat/mapa-agua
-  - Só cliente (C). Módulos novos em `client/src/mapa/`: `agua.ts` (shader dos lagos: cor por profundidade, espuma na borda, ondulação, reflexo do céu), `ambiente.ts` (chama animada + brasas + brilho no chão das fogueiras, luz tremulando, cristais brilhando nos covis, vaga-lumes/poeira/folhas caindo em volta da câmera) e `qualidade.ts` (`QUALIDADE` = baixa/media/alta, por `?qualidade=` ou `localStorage`).
-  - `stage.ts`/`scenery.ts`: só marcas `userData` (agua/fogueira/cristal) e a chamada de `criarAmbiente`. Servidor e contrato não mudam.
 - [x] **Deploy no Render** — @Herculano (master) / Claude — branch: feat/deploy-render
   - **A (rede):** `server/src/index.ts` agora também entrega o cliente compilado (`client/dist`) com tipos e cache; `client/src/net.ts` em produção conecta no mesmo endereço da página (dev continua na porta 3001). `tsx` virou dependência normal do servidor.
   - **Raiz:** `npm run build` (compila o cliente) e `npm start` (sobe o servidor); `render.yaml` com o serviço `hordas-online` (plano grátis, Node 22, deploy automático a cada push na `main`).

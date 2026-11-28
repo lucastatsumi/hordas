@@ -6,14 +6,15 @@ import { QUALIDADE } from "./qualidade";
 
 // tempo compartilhado por todos os materiais com vento (atualizado 1x por quadro)
 export const tempoVento = { value: 0 };
-export const ventoLigado = QUALIDADE !== "baixa";
+// na "baixa" o vento fica parado (o tempo não anda); o shader continua o mesmo para dar para trocar com F8
+export const ventoLigado = () => QUALIDADE !== "baixa";
 
 const cache = new Map<string, THREE.Material>();
 
 // Cópia do material com vento. `forca` = quanto o topo anda (em unidades); `altura` = altura do topo.
 // Cópias iguais são reaproveitadas (mesmo programa de shader).
 export function comVento<M extends THREE.Material>(mat: M, forca: number, altura: number): M {
-  if (!ventoLigado || forca <= 0) return mat;
+  if (forca <= 0) return mat;
   const key = `${mat.uuid}|${forca}|${altura}`;
   const hit = cache.get(key);
   if (hit) return hit as M;
