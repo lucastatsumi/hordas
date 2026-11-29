@@ -19,6 +19,7 @@ import {
   BLACKSMITH,
   BLACKSMITH_RANGE,
   WORLD,
+  heroClass,
 } from "../../shared/src/protocol";
 import { Shop } from "./ui/shop";
 import { Forge } from "./ui/forge";
@@ -42,12 +43,18 @@ import {
   type PlayerModel,
 } from "./render/models";
 import { Effects } from "./render/effects";
+import { fxQualidade } from "./render/fxPool";
+import { FxDemo } from "./render/fxDemo";
 import { criarPosProcesso, type PosProcesso } from "./mapa/posProcesso";
 import { Hud } from "./ui/hud";
 import { Minimap } from "./hud/minimapa";
 import { PingDisplay } from "./hud/ping";
 
 const ME_COLOR = 0x4fc3f7;
+// efeitos de combate
+const HEAVY_RADIUS = 100; // golpe com alcance maior que isso (px) conta como "forte" no visual
+const CHARGE_DISTANCE = 240; // px da investida do guerreiro (heroes.ts: INVESTIDA.distance)
+const PROJECTILE_TRAIL: Record<string, number> = { fogo: 60, arcano: 45, adaga: 22, flecha: 22 }; // partículas/s
 const ALLY_COLORS = [0xff8a65, 0xf06292, 0xffd54f, 0xba68c8, 0x81c784];
 const CAMERA_OFFSET = new THREE.Vector3(0, 15, 14); // câmera de cima (modo "topo")
 
@@ -82,6 +89,7 @@ interface Tracked<T, M extends Model = Model> {
   faceAngle?: number; // virar para o lado do golpe (heróis)
   faceUntil?: number;
   interp: Interp; // posições recebidas, para desenhar entre dois snapshots (interp.ts)
+  fxAcc?: number; // projéteis: partículas do rastro "devendo" (acumula entre quadros)
 }
 
 function allyColor(id: string) {
@@ -187,7 +195,10 @@ export class Game {
       this.myId = id;
       this.lastInput = "";
     });
-    onSnapshot(this.socket, (s) => this.applySnapshot(s));
+    // ?fxdemo (só no npm run dev): bonecos de treino + efeitos em ciclo, para ver/printar os efeitos
+    const demo = FxDemo.enabled() ? new FxDemo() : null;
+    if (demo) (window as unknown as { __game: Game }).__game = this; // só para depurar a vitrine
+    onSnapshot(this.socket, (s) => this.applySnapshot(demo ? demo.inject(s, this.myId) : s));
 
     r.setAnimationLoop(() => this.frame());
   }
@@ -237,6 +248,7 @@ export class Game {
         tr.model.setHealth?.(next.hp);
         if (next.hp < tr.state.hp) {
           tr.model.flash();
+          this.effects.hit(tr.model.root.position);
           this.effects.damageNumber(tr.model.root.position, tr.state.hp - Math.max(0, next.hp));
         }
         tr.model.setSlowed?.(next.slowed);
@@ -259,7 +271,9 @@ export class Game {
     this.sync(this.gems, s.gems, () => createGemModel(), undefined, (tr) =>
       this.effects.burst(tr.model.root.position, 0x5ef2e0, 5, 3),
     );
-    this.sync(this.projectiles, s.projectiles, (pr) => createProjectileModel(pr.kind));
+    this.sync(this.projectiles, s.projectiles, (pr) => createProjectileModel(pr.kind), undefined, (tr) =>
+      this.effects.projectilePop(tr.state.kind, tr.model.root.position),
+    );
     this.sync(this.orbs, s.orbs, () => createOrbModel());
     this.sync(
       this.drops,
@@ -304,17 +318,23 @@ export class Game {
         case "flechas":
           this.effects.arrowRain(pos, radius);
           break;
-        case "golpe":
-          this.effects.slash(pos, fx.angle ?? 0, radius * 1.15);
+        case "golpe": {
+          // golpe leve (rápido) x forte: o forte tem arco maior, faíscas, poeira, rachadura e tremida
+          const forte = fx.anim === "e" || (fx.radius ?? 0) >= HEAVY_RADIUS;
+          this.effects.swing(pos, fx.angle ?? 0, radius * 1.15, forte ? "forte" : "leve");
+          if (forte && near) this.shake(0.28);
           break;
+        }
         case "giro":
-          this.effects.slash(pos, fx.angle ?? 0, radius, 0xfff3c4, Math.PI * 2, 0.35);
-          this.effects.ring(pos, 0xffffff, radius, 0.35);
-          if (near) this.shake(0.25);
+          this.effects.whirlwind(pos, radius);
+          if (near) this.shake(0.35);
           break;
         case "investida":
-          this.effects.dash(pos);
-          this.effects.burst(pos, 0xd7ccc8, 14, 8);
+          this.effects.charge(pos, fx.angle ?? 0, CHARGE_DISTANCE * S);
+          if (near) this.shake(0.18);
+          break;
+        case "lancar":
+          this.castFx(fx.owner, pos, fx.angle ?? 0, fx.anim);
           break;
         case "rolamento":
           this.effects.smoke(pos, radius);
@@ -327,12 +347,14 @@ export class Game {
           break;
         case "explosao":
           this.effects.explosion(pos, radius);
+          if (near) this.shake(0.3);
           break;
         case "raio":
           this.effects.lightning(pos);
           break;
         case "nova":
           this.effects.nova(pos, radius);
+          if (near) this.shake(0.15);
           break;
         case "meteoro":
           this.effects.meteor(pos, radius);
@@ -505,6 +527,17 @@ export class Game {
       return false;
     });
 
+    // rastro dos projéteis: partículas do pool, ritmo fixo por segundo (não depende do FPS)
+    for (const tr of this.projectiles.values()) {
+      const rate = PROJECTILE_TRAIL[tr.state.kind] ?? 20;
+      tr.fxAcc = (tr.fxAcc ?? 0) + rate * fxQualidade.qtd * dt;
+      const k = Math.floor(tr.fxAcc);
+      if (k > 0) {
+        tr.fxAcc -= k;
+        const p = tr.model.root.position;
+        this.effects.projectileTrail(tr.state.kind, p.x, 1.2, p.z, k);
+      }
+    }
     this.effects.update(dt);
     this.hud.update(this.snapshot, this.myId);
     this.minimap.update(this.snapshot, this.myId, this.camYaw);
@@ -607,6 +640,16 @@ export class Game {
   private nearMerchant() {
     const me = this.snapshot?.players.find((p) => p.id === this.myId);
     return !!me?.alive && Math.hypot(me.x - MERCHANT.x, me.y - MERCHANT.y) <= MERCHANT_RANGE;
+  }
+
+  // herói lançou algo: o mago ganha círculo de conjuração (cor da magia); os outros não têm círculo
+  private castFx(owner: string | undefined, pos: THREE.Vector3, angle: number, anim?: string) {
+    const hero = owner ? this.players.get(owner) : undefined;
+    if (!hero || heroClass(hero.state.hero) !== "mago") return;
+    const at = hero.model.root.position; // onde o herói está desenhado (o fx vem da posição do servidor)
+    if (anim === "q") this.effects.cast(at, angle, 0xff7a1a, 2.2, true); // bola de fogo
+    else if (anim === "e") this.effects.cast(at, angle, 0x8fe3ff, 2.6, true); // nova glacial
+    else this.effects.cast(at, angle, 0xb388ff, 1.3, false); // orbe arcano (básico)
   }
 
   private shake(amount: number) {

@@ -18,7 +18,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 - [ ] **Item 31, arte dos modelos** — @Fuzy / Codex — branch: lucastatsumi/inventario-arte-mobs. Os 25 mobs receberam novos volumes inspirados nas pranchas, animados pelos ossos dos GLBs com um draw adicional por modelo. Elites ganharam marcas douradas segmentadas no chão para distingui-los dos avisos de ataque. A escala e os pontos de apoio continuam definidos pelos GLBs originais.
 - [ ] Ataques do mouse (esquerdo rápido / direito forte, sempre saem, com buffer) + inventário com o dobro de slots — @Fuzy (master) / Claude — branch: feat/ataques-mouse
-- [ ] Visual das habilidades e ataques (Guerreiro e Mago: rastro, faíscas, projéteis, explosões, golpe leve/forte) — @Fuzy (master) / Claude — branch: feat/fx-habilidades
 - [ ] Dash: animação (investida + rastro + poeira), nerf do dash base e itens de dash por nível (distância, recarga, cargas, dash que causa dano) — @Fuzy (master) / Claude — branch: feat/dash
 - [ ] Chat entre jogadores com abas (Geral / Grupo / Privado / Servidor) + changelog automático do deploy na aba Servidor — @Fuzy (master) / Claude — branch: feat/chat
 
@@ -56,6 +55,14 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
+
+- [x] **Visual das habilidades e ataques (Guerreiro e Mago)** — @Fuzy (master) / Claude — branch: feat/fx-habilidades
+  - **C (cliente), só visual:** `client/src/render/fxPool.ts` (novo) tem os pools reaproveitáveis: partículas em `THREE.Points` (3000 com brilho somado + 1200 de fumaça/poeira, shader próprio, arrays fixos), cubinhos num `InstancedMesh` (700), rastro de arma (arco com shader, uma geometria só), decalques no chão (círculo de runas, queimado, rachadura, gelo, anel de onda) e clarões. Nada é criado por quadro: o que acaba volta para o pool. A quantidade cai com a qualidade (F8: alta 100%, média 70%, baixa 40%) e o brilho usa o bloom que já existia.
+  - `render/effects.ts`: `burst`/`ring`/`flash`/`slash` passaram a usar os pools (antes criavam malha e material a cada chamada). Efeitos novos: **Guerreiro** `swing` (golpe **leve** = arco fino e rápido + poucas faíscas; **forte** = arco dourado maior e mais grosso + arco rente ao chão + muitas faíscas + poeira + rachadura + tremida), `whirlwind` (Redemoinho: arco de 360°, faíscas girando, poeira, onda e rachadura), `charge` (Investida: poeira e riscos de vento no caminho + estouro no fim) e `hit` (faisquinhas ao acertar um monstro). **Mago** `cast` (círculo de runas girando no chão + brilho na mão: roxo no orbe, laranja na bola de fogo, azul na nova), `projectileTrail` (rastro de brasas e fumaça na bola de fogo, fagulhas no orbe arcano, risco claro em adaga/flecha), `projectilePop` (estalo do orbe), `explosion` (clarão duplo, onda, brasas quicando, fumaça e chão queimado) e `nova` (onda de gelo, cristais no chão, estilhaços e neve). O raio ganhou faíscas, onda e chão queimado.
+  - `game.ts`: liga os efeitos nos eventos `golpe`/`giro`/`investida`/`lancar`/`explosao`/`nova`, tremida de câmera nos golpes fortes, rastro dos projéteis por segundo (não depende do FPS). **Golpe forte** no visual = `anim: "e"` ou alcance ≥ 100 px; o resto é leve. Quando os ataques do mouse (feat/ataques-mouse) entrarem, é só mandar o golpe forte com `anim: "e"` (ou alcance maior) que o visual já acompanha.
+  - Vitrine para dev: abra `npm run dev` com `?fxdemo` (bonecos de treino + efeitos em ciclo; `window.__fxPause = true` para pausar). Não liga no build.
+  - Desempenho: com 75 efeitos grandes de uma vez (~4000 partículas, no limite dos pools) o `effects.update` levou 1,2 ms em média (pico 3 ms).
+  - **A (rede):** `client/src/interp.ts` — correção: com uma amostra só (monstro parado desde que apareceu), `sample()` não preenchia a posição e o modelo era desenhado no lugar da entidade anterior. Nada mais muda. **B (gameplay):** nada muda (servidor e protocolo intactos).
 
 - [x] **Gráfico dos mobs: barra de vida, dano, ataque, morte e contorno** — @Fuzy (master) / Claude — branch: feat/mobs-visual
   - **C (cliente), só visual — nada muda em A e B, nem em `server/`, `shared/` ou `net.ts`.** Fica por cima da arte do item 31 (`mobDetails.ts`), sem mexer nela.
