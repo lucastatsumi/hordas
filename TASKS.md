@@ -56,6 +56,9 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Remake dos chefes pela folha v3 (Rei Cogumelo, Golem Ancestral, Lorde Demônio, Dragão Ancião v3)** — @Fuzy (master) / Claude — commit direto na main
+  - **C (cliente), só visual:** o remake do dragão virou um kit reaproveitável em `client/src/render/remake/` (`kit.ts`: tubos, bolhas, espinhos, membranas, tornos, anéis, blocos e pedras facetadas + pesos de pele automáticos; `index.ts`: registro por tipo). Cada chefe tem seu arquivo (`reiCogumelo.ts`, `golemAncestral.ts`, `lordeDemonio.ts`, `dragaoAnciao.ts`) com a malha nova presa ao mesmo esqueleto e às mesmas animações do GLB. `gltfModels.ts` não aplica mais os enfeites antigos de `mobDetails.ts` em tipo refeito (os dos chefes saíram de lá).
+  - Tamanho, piso e hitbox continuam vindo do GLB; servidor/gameplay sem mudança. Imagens antes/depois, no jogo e animações em `art/mobs-remake/<tipo>-*.png`.
 - [x] **Remake do chefe Dragão Ancião** — @Fuzy (master) / Claude — commit direto na main
   - **C (cliente), só visual:** `client/src/render/dragonRemake.ts` (novo) esconde a malha do `dragon_evolved.glb` e põe uma malha nova feita em código, presa ao **mesmo esqueleto e às mesmas animações** (pesos de pele automáticos). Segue a prancha de chefes: corpo verde-azulado com barriga creme em placas, asas grandes laranja/vermelho, chifres com anéis, espinhos vermelhos nas costas, olhos brilhando e boca em brasa. 7614 → 8718 triângulos. `gltfModels.ts` chama o remake para `dragao_anciao`; os enfeites antigos desse tipo saíram de `mobDetails.ts`.
   - Tamanho, piso e hitbox continuam vindo do GLB; servidor/gameplay sem mudança. Imagens antes/depois/no jogo/animações em `art/mobs-remake/`.

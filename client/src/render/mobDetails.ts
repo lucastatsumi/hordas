@@ -230,43 +230,7 @@ const sculpts: Record<string, Sculpt> = {
     spike("Neck", [0, .416, -.079], [0, .521, -.176], .061, 0xe18b49);
   },
   // Chefes
-  rei_cogumelo({ rock, gem, spike, taper }) {
-    taper("Head", [0, .907, -.045], [0, 1.01, -.045], .142, .158, gold);
-    spike("Head", [0, .982, .036], [0, 1.229, .021], .112, gold);
-    gem("Head", [0, 1.094, .111], [.061, .088, .026], 0xb63b32);
-    for (const { sign, bone } of sides) {
-      spike("Head", [sign * .11, .983, -.037], [sign * .20, 1.16, -.065], .066, gold);
-      rock("Head", [sign * .219, .856, .132], [.092, .069, .079], ivory);
-      rock("UpperArm" + bone, [sign * .166, .465, -.121], [.149, .117, .125], 0x895436);
-      taper("UpperArm" + bone, [sign * .201, .485, -.126], [sign * .219, .58, -.13], .034, .036, ivory);
-      rock("UpperArm" + bone, [sign * .219, .586, -.13], [.10, .056, .087], 0xc94e2a);
-    }
-  },
-  golem_ancestral({ rock, gem, taper }) {
-    for (const { sign, bone } of sides) {
-      const shoulder = "Wing2" + bone;
-      rock(shoulder, [sign * .257, .252, -.086], [.137, .159, .12], 0x6e7460);
-      rock(shoulder, [sign * .265, .352, -.101], [.108, .076, .104], 0x829638);
-      taper(shoulder, [sign * .241, .32, -.151], [sign * .232, .515, -.174], .069, .053, 0x666b5c);
-      rock(shoulder, [sign * .232, .514, -.169], [.079, .045, .063], 0x858c70);
-      gem(shoulder, [sign * .266, .259, .019], [.071, .07, .036], 0xa8bf43);
-    }
-    rock("Head", [0, .375, .076], [.131, .128, .055], 0x5e664f);
-    gem("Head", [0, .375, .135], [.084, .102, .038], 0xb3cb4f);
-  },
-  // dragao_anciao: malha refeita inteira em dragonRemake.ts (os detalhes antigos não encaixam mais)
-  lorde_demonio({ rock, gem, horn, spike }) {
-    for (const { sign, bone } of sides) {
-      horn("Head", [sign * .165, .732, -.078], [sign * .289, .849, -.103], [sign * .326, .986, -.151], .084, 0x6942a3);
-      const arm = "UpperArm" + bone;
-      rock(arm, [sign * .184, .541, -.164], [.158, .127, .147], gold, sign * .31);
-      rock(arm, [sign * .204, .583, -.163], [.115, .099, .11], 0x563873, sign * .33);
-      spike(arm, [sign * .213, .624, -.169], [sign * .365, .778, -.21], .067, ivory);
-      gem("LowerArm" + bone, [sign * .337, .294, -.11], [.093, .115, .067], 0x9050bc, sign * .32);
-    }
-    rock("Torso", [.01, .525, -.012], [.144, .13, .062], 0x573d80);
-    gem("Torso", [.01, .534, .044], [.097, .124, .048], 0xbd76e7);
-  },
+  // chefes: malhas refeitas inteiras em remake/ (os detalhes antigos não encaixam mais)
 };
 
 type Details = { geometry: THREE.BufferGeometry; bones: string[] };
