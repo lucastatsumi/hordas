@@ -49,6 +49,9 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Mais alcance no ataque básico do Ladino** — @Fuzy (master) / Codex
+  - **B (gameplay):** `server/src/game/heroes.ts` aumenta o alcance das Adagas de 290 para 340 px no kit usado pelo Encapuzado e pela Ladina.
+
 - [x] **Colisão física em pedras e objetos sólidos do cenário** — @Fuzy (master) / Codex
   - **A (servidor):** `server/src/game/players.ts` resolve caminhada e dash contra as bases dos sólidos no plano da arena, inclusive durante o pulo. Nascimento e renascimento escolhem espaço livre.
   - **C (cliente):** `client/src/interp.ts` usa a mesma colisão para predição e correções, e o cenário desenha os sólidos nas posições compartilhadas. Grama, flores, arbustos e pedrinhas permanecem decorativos.

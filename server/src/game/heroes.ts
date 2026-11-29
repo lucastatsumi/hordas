@@ -21,7 +21,7 @@ const REDEMOINHO = { radius: 130, damage: 28, push: 95 };
 const ORBE = { range: 480, speed: 560, damage: 11 };
 const BOLA_DE_FOGO = { speed: 430, life: 1.0, damage: 32, aoe: 95 };
 const NOVA = { radius: 170, damage: 14, slow: 2.5 };
-const ADAGA = { range: 290, speed: 720, damage: 8 };
+const ADAGA = { range: 340, speed: 720, damage: 8 };
 const ROLAMENTO = { smoke: 95, slow: 2 };
 const LEQUE = { count: 12, damage: 12 };
 
