@@ -5,6 +5,8 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
+- [ ] Sons e música — @Fuzy (master) / Codex — branch: lucastatsumi/audio-completo
+
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 - [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
   - **Item 31, arte dos modelos** — @Fuzy / Codex — branch: lucastatsumi/inventario-arte-mobs. Os 25 GLBs receberam paletas e acabamentos inspirados nas quatro pranchas de conceito. As malhas, rigs e animações existentes foram preservados, e o flash de combate restaura o emissivo dos materiais ao terminar.
@@ -39,7 +41,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 - [ ] Pós-processamento (bloom nos tiros e gemas) e tremida de câmera ao tomar dano
 - [ ] Tela de escolha de upgrade (quando B terminar o servidor) 🤝
 - [ ] Números de dano flutuando e efeito ao morrer inimigo
-- [ ] Sons e música
 - [ ] Tela de fim de rodada com tempo sobrevivido e inimigos mortos
 - [ ] Setas apontando para aliados fora da tela
 
