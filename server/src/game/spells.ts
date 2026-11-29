@@ -1,11 +1,12 @@
 // Dono: Amigo B (gameplay: magias)
 // Para uma magia nova: adicione o id em SpellId/SPELL_INFO (shared/protocol.ts — contrato!),
 // um cooldown em BASE_COOLDOWN e uma função em CAST.
-import { ULT_MAX, type SpellId } from "../../../shared/src/protocol";
+import { heroClass, type SpellId } from "../../../shared/src/protocol";
 import { removeDeadEnemies } from "./enemies";
 import { onEnemyKilled } from "./progression";
 import type { Enemy, Player, World } from "./types";
-import { updateHeroes } from "./heroes";
+import { updateHeroes, updateUlt } from "./heroes";
+import { hasPassive } from "./mythics";
 
 const BASE_COOLDOWN: Record<SpellId, number> = {
   arcano: 0.5,
@@ -20,10 +21,41 @@ const ORB_HIT_RADIUS = 14;
 
 // ---------- utilidades ----------
 
+const LIFESTEAL = { share: 0.06, max: 5 }; // Sede de Sangue: parte do dano, com teto por golpe
+const FROST_TIME = 1.2; // Inverno Eterno
+const POISON = { time: 3, every: 0.5, share: 0.15 }; // Presa Venenosa: dano por pulso, em parte do golpe
+
 export function dealDamage(p: Player | undefined, e: Enemy, base: number) {
   const power = p ? p.stats.power / 100 : 1;
   const crit = p ? Math.random() * 100 < p.stats.crit : false;
-  e.hp -= base * power * (crit ? 2 : 1);
+  const amount = base * power * (crit ? 2 : 1);
+  const dealt = Math.min(amount, Math.max(0, e.hp));
+  e.hp -= amount;
+  if (!p) return;
+  if (hasPassive(p, "sede") && p.alive) p.hp = Math.min(p.stats.maxHp, p.hp + Math.min(LIFESTEAL.max, dealt * LIFESTEAL.share));
+  if (hasPassive(p, "inverno")) e.slowTimer = Math.max(e.slowTimer, FROST_TIME);
+  if (hasPassive(p, "veneno")) {
+    // um veneno por vez: golpe novo renova o tempo e fica o dano mais forte
+    e.poison = {
+      time: POISON.time,
+      next: e.poison?.next ?? POISON.every,
+      damage: Math.max(e.poison?.damage ?? 0, amount * POISON.share),
+    };
+  }
+}
+
+function updatePoison(world: World, dt: number) {
+  for (const e of world.enemies) {
+    const poison = e.poison;
+    if (!poison) continue;
+    poison.time -= dt;
+    poison.next -= dt;
+    if (poison.next <= 0) {
+      poison.next += POISON.every;
+      e.hp -= poison.damage;
+    }
+    if (poison.time <= 0) e.poison = undefined;
+  }
 }
 
 export function enemiesInRange(world: World, x: number, y: number, range: number) {
@@ -43,7 +75,7 @@ function pickRandom<T>(list: T[], n: number) {
   return out;
 }
 
-function shoot(world: World, p: Player, target: Enemy, kind: "arcano" | "fogo", speed: number, damage: number, aoe: number) {
+function shoot(world: World, p: Player, target: Enemy, kind: "arcano" | "fogo" | "flecha" | "adaga", speed: number, damage: number, aoe: number) {
   const dist = Math.hypot(target.x - p.x, target.y - p.y) || 1;
   world.projectiles.push({
     id: world.nextId(),
@@ -65,7 +97,9 @@ const CAST: Record<SpellId, (world: World, p: Player, lv: number) => boolean> = 
   arcano(world, p, lv) {
     const count = 1 + Math.floor((lv - 1) / 2);
     const targets = nearestEnemies(world, p.x, p.y, 520, count);
-    for (const t of targets) shoot(world, p, t, "arcano", 560, 9 + 3 * (lv - 1), 0);
+    const cls = heroClass(p.hero);
+    const kind = cls === "arqueiro" ? "flecha" : cls === "ladino" ? "adaga" : "arcano";
+    for (const t of targets) shoot(world, p, t, kind, 560, 9 + 3 * (lv - 1), 0);
     return targets.length > 0;
   },
 
@@ -127,41 +161,8 @@ function updateOrbs(world: World, p: Player, dt: number) {
   }
 }
 
-// ---------- super magia: Chuva de Meteoros (tecla R) ----------
-
-const ULT_DURATION = 3;
-const ULT_METEOR_EVERY = 0.09;
-const ULT_RANGE = 450;
-const METEOR_DAMAGE = 40;
-const METEOR_RADIUS = 90;
-
-function updateUlt(world: World, p: Player, dt: number) {
-  if (p.input.ult && !p.ultHeld && p.ult >= ULT_MAX && p.ultT <= 0) {
-    p.ult = 0;
-    p.ultT = ULT_DURATION;
-    p.ultTick = 0;
-    p.invulnT = 1;
-    world.fx.push({ kind: "ult", x: Math.round(p.x), y: Math.round(p.y), radius: ULT_RANGE });
-  }
-  p.ultHeld = p.input.ult;
-  if (p.ultT <= 0) return;
-
-  p.ultT -= dt;
-  p.ultTick -= dt;
-  while (p.ultTick <= 0) {
-    p.ultTick += ULT_METEOR_EVERY;
-    // mira num inimigo aleatório no alcance; se não tiver, cai num ponto qualquer
-    const [t] = pickRandom(enemiesInRange(world, p.x, p.y, ULT_RANGE), 1);
-    const a = Math.random() * Math.PI * 2;
-    const d = Math.random() * ULT_RANGE;
-    const x = t ? t.x + (Math.random() - 0.5) * 30 : p.x + Math.cos(a) * d;
-    const y = t ? t.y + (Math.random() - 0.5) * 30 : p.y + Math.sin(a) * d;
-    for (const e of enemiesInRange(world, x, y, METEOR_RADIUS)) dealDamage(p, e, METEOR_DAMAGE);
-    world.fx.push({ kind: "meteoro", x: Math.round(x), y: Math.round(y), radius: METEOR_RADIUS });
-  }
-}
-
 export function updateSpells(world: World, dt: number) {
+  updatePoison(world, dt);
   updateHeroes(world, dt); // kit do herói: básico automático + Q/E
   for (const p of world.players.values()) {
     if (!p.alive) continue;
@@ -199,6 +200,14 @@ export function updateProjectiles(world: World, dt: number) {
       const hitDist = e.radius + (pr.kind === "fogo" ? 10 : 6);
       if ((e.x - pr.x) ** 2 + (e.y - pr.y) ** 2 >= hitDist ** 2) continue;
 
+      if (pr.pierce) {
+        // atravessa: fere cada um uma vez e segue voando
+        if (!pr.pierce.includes(e.id)) {
+          pr.pierce.push(e.id);
+          dealDamage(owner, e, pr.damage);
+        }
+        continue;
+      }
       if (pr.aoe > 0) {
         for (const t of enemiesInRange(world, pr.x, pr.y, pr.aoe)) dealDamage(owner, t, pr.damage);
         world.fx.push({ kind: "explosao", x: Math.round(pr.x), y: Math.round(pr.y), radius: pr.aoe });

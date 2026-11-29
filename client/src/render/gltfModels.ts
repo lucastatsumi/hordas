@@ -91,6 +91,11 @@ const ATTACK_CLIPS: Record<HeroClass, Record<AbilityKey, { names: string[]; full
     q: { names: ["Dodge_Forward", "Roll"], full: true, speed: 1.5 },
     e: { names: ["1H_Melee_Attack_Slice_Diagonal", "Kick_Right", "Sword_Slash"], speed: 1.4 },
   },
+  arqueiro: {
+    basic: { names: ["1H_Ranged_Shoot", "2H_Ranged_Shoot", "Throw", "Punch_Right"], speed: 1.8 },
+    q: { names: ["2H_Ranged_Shoot", "1H_Ranged_Shoot", "Throw"], speed: 1.4 },
+    e: { names: ["2H_Ranged_Shoot", "1H_Ranged_Shoot", "Throw"], speed: 1.6 },
+  },
 };
 
 // ossos da parte de cima do corpo (KayKit e Quaternius). O resto (quadril, pernas) é "parte de baixo".

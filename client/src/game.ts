@@ -19,7 +19,8 @@ import {
   WORLD,
 } from "../../shared/src/protocol";
 import { Shop } from "./ui/shop";
-import { connect, getPlayerName, onSnapshot, trackLatency, type LatencyMeter } from "./net";
+import type { Login } from "./ui/heroSelect";
+import { connect, onSnapshot, trackLatency, type LatencyMeter } from "./net";
 import { INTERP_DELAY_MS, Interp, Predictor } from "./interp";
 import { Keyboard } from "./input";
 import { createStage, H, S, W, type Stage } from "./render/stage";
@@ -136,7 +137,7 @@ export class Game {
 
   constructor(
     container: HTMLElement,
-    private hero?: HeroId,
+    private login: Login,
   ) {
     const r = this.renderer;
     container.appendChild(r.domElement);
@@ -172,7 +173,8 @@ export class Game {
     this.setupCameraControls(r.domElement);
     resize();
 
-    this.socket.on("connect", () => this.socket.emit("join", getPlayerName(), this.hero));
+    this.socket.on("connect", () => this.socket.emit("join", this.login.name, this.login.hero, this.login.password));
+    this.socket.on("joinError", (message) => this.showJoinError(container, message));
     this.socket.on("welcome", (id) => {
       this.myId = id;
       this.lastInput = "";
@@ -286,6 +288,9 @@ export class Game {
         case "ouro":
           if (fx.owner === this.myId) this.effects.goldNumber(pos, fx.amount ?? 0); // só vejo o meu
           break;
+        case "flechas":
+          this.effects.arrowRain(pos, radius);
+          break;
         case "golpe":
           this.effects.slash(pos, fx.angle ?? 0, radius * 1.15);
           break;
@@ -340,7 +345,7 @@ export class Game {
     // mensagens: as minhas, as gerais ("*") e lendários dos amigos
     for (const n of s.notices) {
       if (n.playerId === this.myId || n.playerId === "*") this.hud.notice(n.text, n.rarity);
-      else if (n.rarity === "lendario") {
+      else if (n.rarity === "lendario" || n.rarity === "mitico") {
         const who = s.players.find((p) => p.id === n.playerId)?.name ?? "Alguém";
         this.hud.notice(`${who} achou ${n.text}`, n.rarity);
       }
@@ -501,6 +506,18 @@ export class Game {
     this.pos.render();
   }
 
+  // não entrou (ou a conta abriu em outro lugar): avisa e volta para a tela inicial
+  private showJoinError(container: HTMLElement, message: string) {
+    this.socket.disconnect();
+    const el = document.createElement("div");
+    el.className = "join-error";
+    el.innerHTML = `<div><p></p><button type="button">Voltar</button></div>`;
+    el.querySelector("p")!.textContent = message;
+    el.querySelector("button")!.addEventListener("click", () => location.reload());
+    container.appendChild(el);
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
   // ---------- mercador ----------
 
   private shop!: Shop;
@@ -518,6 +535,10 @@ export class Game {
     this.shop = new Shop(container, {
       buy: (id) => this.socket.emit("buy", id, (stock) => this.shop.setStock(stock)),
       sell: (id) => this.socket.emit("sell", id),
+      market: () => this.socket.emit("market", (l) => this.shop.setListings(l)),
+      list: (id, price) => this.socket.emit("marketList", id, price, (l) => this.shop.setListings(l)),
+      marketBuy: (id) => this.socket.emit("marketBuy", id, (l) => this.shop.setListings(l)),
+      cancel: (id) => this.socket.emit("marketCancel", id, (l) => this.shop.setListings(l)),
     });
     window.addEventListener("keydown", (e) => {
       if (e.code === "Escape") this.shop.hide();

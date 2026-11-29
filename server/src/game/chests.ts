@@ -41,7 +41,8 @@ function openChest(world: World, c: Chest, who: string) {
   c.open = true;
   c.respawnAt = world.elapsed + RESPAWN;
   const loot = LOOT[c.tier];
-  for (let i = 0; i < loot.items; i++) dropItem(world, spread(c.x, 90), spread(c.y, 90), loot.min);
+  const level = world.players.get(who)?.level ?? 1;
+  for (let i = 0; i < loot.items; i++) dropItem(world, spread(c.x, 90), spread(c.y, 90), loot.min, level);
   for (let i = 0; i < loot.gems; i++) dropGem(world, spread(c.x, 110), spread(c.y, 110), c.tier * 2);
   if (Math.random() < loot.potion) world.drops.push({ id: world.nextId(), kind: "pocao", x: spread(c.x, 80), y: spread(c.y, 80) });
   world.fx.push({ kind: "bau", x: Math.round(c.x), y: Math.round(c.y), radius: 60 + c.tier * 20 });

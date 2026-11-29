@@ -37,6 +37,8 @@ export interface Player {
   ult: number; // carga da super magia
   ultT: number; // tempo restante da super magia ativa
   ultTick: number;
+  ultAim?: { x: number; y: number }; // centro da super de área (Chuva de Flechas)
+  shots?: number; // flechadas básicas dadas (passiva Quarta Flecha)
   ultHeld: boolean;
   hp: number;
   level: number;
@@ -50,10 +52,12 @@ export interface Player {
   equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado (soma nos stats)
   bag: ItemState[]; // mochila: não soma nos stats
   gold: number; // ouro (moeda do mercado)
+  account?: string; // chave da conta salva (accounts.ts)
   orbAngle: number;
 }
 
 export interface Enemy {
+  poison?: { time: number; next: number; damage: number }; // passiva Presa Venenosa
   id: number;
   type: string;
   x: number;
@@ -118,7 +122,8 @@ export interface EnemyShot {
 export interface Projectile {
   id: number;
   ownerId: string;
-  kind: "arcano" | "fogo" | "adaga";
+  kind: "arcano" | "fogo" | "adaga" | "flecha";
+  pierce?: number[]; // flecha que atravessa: ids de quem já acertou
   x: number;
   y: number;
   vx: number;
@@ -159,6 +164,7 @@ export interface World {
   bossReleased: boolean; // o chefe da sala já apareceu
   nextRoomAt: number; // quando trocar de sala (0 = não está trocando)
   shop: ItemState[]; // à venda no mercador (shop.ts)
+  shopLevel: number; // nível usado para sortear os materiais da loja
   spawnTimer: number;
   nextBossAt: number;
   bossCount: number;

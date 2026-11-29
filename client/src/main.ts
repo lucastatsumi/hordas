@@ -13,4 +13,4 @@ watchGameVersion(document.querySelector<HTMLButtonElement>("#game-update")!);
 let progress: (done: number, total: number) => void = () => {};
 const loading = loadAssets([...ALL_MODEL_FILES, ...SCENERY_FILES], (d, t) => progress(d, t));
 
-void showHeroSelect(app, loading, (cb) => (progress = cb)).then((hero) => new Game(app, hero));
+void showHeroSelect(app, loading, (cb) => (progress = cb)).then((login) => new Game(app, login));

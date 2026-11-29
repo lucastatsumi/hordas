@@ -1,72 +1,157 @@
 // Dono: C — Fuzy (cliente)
-// Janela do mercador (tecla F perto do NPC): abas Comprar e Vender. Quem decide a compra é o servidor.
+// Janela do mercador (tecla F perto do NPC): loja do NPC, vender para ele, mercado online entre jogadores
+// e anunciar itens. Quem decide cada compra e venda é o servidor.
 import "./shop.css";
 import {
   BAG_SIZE,
-  CLASS_INFO,
+  equipLock,
+  MARKET_MAX_LISTINGS,
+  MARKET_MAX_PRICE,
   RARITY_INFO,
   buyPrice,
   canEquip,
   formatBonuses,
   sellPrice,
   type ItemState,
+  type MarketListing,
   type PlayerState,
 } from "../../../shared/src/protocol";
-import { esc, iconHtml } from "./hud";
+import { esc, iconHtml, passiveHtml } from "./hud";
 
-type Tab = "buy" | "sell";
+type Tab = "buy" | "sell" | "market" | "list";
+const MARKET_REFRESH_MS = 3000; // os anúncios dos outros aparecem sozinhos
+
+export interface ShopActions {
+  buy(id: number): void;
+  sell(id: number): void;
+  market(): void;
+  list(id: number, price: number): void;
+  marketBuy(listingId: number): void;
+  cancel(listingId: number): void;
+}
 
 export class Shop {
   private el = document.createElement("div");
   private stock: ItemState[] = [];
+  private listings: MarketListing[] = [];
   private tab: Tab = "buy";
   private me: PlayerState | null = null;
-  private confirmId: number | null = null; // item valioso esperando o segundo clique para vender
+  private confirm: string | null = null; // botão esperando o segundo clique ("venda:12", "compra:3")
+  private pricing: number | null = null; // item que está recebendo preço para anunciar
   private last = "";
+  private timer: ReturnType<typeof setInterval> | undefined;
   open = false;
 
   constructor(
     parent: HTMLElement,
-    private actions: { buy(id: number): void; sell(id: number): void },
+    private actions: ShopActions,
   ) {
     this.el.className = "shop";
     this.el.hidden = true;
     this.el.innerHTML = `
       <div class="shop-head"><b>🛒 MERCADOR</b><span class="shop-gold"></span><button type="button" data-close>✕</button></div>
-      <div class="shop-tabs"><button type="button" data-tab="buy">Comprar</button><button type="button" data-tab="sell">Vender</button></div>
+      <div class="shop-tabs">
+        <button type="button" data-tab="buy">Loja</button>
+        <button type="button" data-tab="sell">Vender</button>
+        <button type="button" data-tab="market">🌐 Mercado</button>
+        <button type="button" data-tab="list">📢 Anunciar</button>
+      </div>
+      <form class="shop-price" hidden>
+        <span></span>
+        <input type="number" min="1" max="${MARKET_MAX_PRICE}" step="1" required aria-label="Preço em ouro">
+        <button type="submit">Publicar</button>
+        <button type="button" data-cancel-price>Cancelar</button>
+      </form>
       <div class="shop-list"></div>`;
     parent.appendChild(this.el);
-    this.el.addEventListener("click", (e) => {
-      const t = (e.target as HTMLElement).closest("button");
-      if (!t) return;
-      t.blur(); // senão Espaço (pular) clicaria de novo no botão
-      if (t.hasAttribute("data-close")) return this.hide();
-      if (t.dataset.tab) {
-        this.tab = t.dataset.tab as Tab;
-        this.confirmId = null;
-      } else if (t.dataset.buy) {
-        this.actions.buy(Number(t.dataset.buy));
-      } else if (t.dataset.sell) {
-        const id = Number(t.dataset.sell);
-        const rarity = this.me?.bag.find((it) => it.id === id)?.rarity;
-        if ((rarity === "epico" || rarity === "lendario") && this.confirmId !== id) this.confirmId = id;
-        else this.actions.sell(id);
-      }
+    this.el.addEventListener("click", (e) => this.click(e));
+
+    const form = this.el.querySelector("form")!;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const price = Math.floor(Number(form.querySelector("input")!.value));
+      if (this.pricing === null || !(price >= 1 && price <= MARKET_MAX_PRICE)) return;
+      this.actions.list(this.pricing, price);
+      this.closePrice();
       this.render();
     });
+    // digitando o preço, as teclas não podem mexer no jogo (andar, fechar a loja, abrir inventário)
+    form.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") this.closePrice();
+    });
+  }
+
+  private click(e: Event) {
+    const t = (e.target as HTMLElement).closest("button");
+    if (!t || t.type === "submit") return;
+    t.blur(); // senão Espaço (pular) clicaria de novo no botão
+    const data = t.dataset;
+    if (t.hasAttribute("data-close")) return this.hide();
+    if (t.hasAttribute("data-cancel-price")) return this.closePrice();
+    if (data.tab) {
+      this.tab = data.tab as Tab;
+      this.confirm = null;
+      this.closePrice();
+      if (this.tab === "market" || this.tab === "list") this.actions.market();
+    } else if (data.buy) {
+      this.actions.buy(Number(data.buy));
+    } else if (data.sell) {
+      const id = Number(data.sell);
+      const rarity = this.me?.bag.find((it) => it.id === id)?.rarity;
+      if ((rarity === "epico" || rarity === "lendario" || rarity === "mitico") && this.confirm !== `venda:${id}`) this.confirm = `venda:${id}`;
+      else this.actions.sell(id);
+    } else if (data.market) {
+      // compra de outro jogador pede confirmação: o preço é ele quem escolhe
+      const id = Number(data.market);
+      if (this.confirm !== `compra:${id}`) this.confirm = `compra:${id}`;
+      else {
+        this.confirm = null;
+        this.actions.marketBuy(id);
+      }
+    } else if (data.cancel) {
+      this.actions.cancel(Number(data.cancel));
+    } else if (data.price) {
+      this.openPrice(Number(data.price));
+    }
+    this.render();
+  }
+
+  private openPrice(id: number) {
+    const item = this.me?.bag.find((it) => it.id === id);
+    if (!item) return;
+    this.pricing = id;
+    const form = this.el.querySelector("form")!;
+    form.querySelector("span")!.textContent = `Preço de ${item.name} (o NPC paga ${sellPrice(item)}):`;
+    const input = form.querySelector("input")!;
+    input.value = String(sellPrice(item) * 2);
+    form.hidden = false;
+    input.focus();
+    input.select();
+  }
+
+  private closePrice() {
+    this.pricing = null;
+    this.el.querySelector("form")!.hidden = true;
   }
 
   show() {
     this.open = true;
     this.tab = "buy";
-    this.confirmId = null;
+    this.confirm = null;
     this.el.hidden = false;
     if (document.pointerLockElement) document.exitPointerLock(); // solta o mouse para clicar
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      if (this.tab === "market" || this.tab === "list") this.actions.market();
+    }, MARKET_REFRESH_MS);
     this.render();
   }
 
   hide() {
     this.open = false;
+    this.closePrice();
+    clearInterval(this.timer);
     this.el.hidden = true;
   }
 
@@ -75,48 +160,85 @@ export class Shop {
     this.render();
   }
 
+  setListings(listings: MarketListing[]) {
+    this.listings = listings;
+    this.render();
+  }
+
   update(me: PlayerState | null) {
     this.me = me;
     if (this.open) this.render();
   }
 
-  private row(it: ItemState, button: string) {
+  private row(it: ItemState, button: string, extra = "") {
     const r = RARITY_INFO[it.rarity];
-    const lock = it.cls && this.me && !canEquip(this.me.hero, it) ? ` · 🔒 Só ${CLASS_INFO[it.cls].name}` : "";
-    return `<div class="shop-row" style="--c:${r.css}"><span class="ico">${iconHtml(it)}</span><span class="info"><b>${esc(it.name)}</b><small>${r.label} · ${formatBonuses(it.bonuses)}${lock}</small></span>${button}</div>`;
+    const reason = this.me ? equipLock(this.me.hero, this.me.level, it) : null;
+    const lock = reason ? ` · 🔒 ${reason}` : "";
+    return `<div class="shop-row" style="--c:${r.css}"><span class="ico">${iconHtml(it)}</span><span class="info"><b>${esc(it.name)}</b><small>${r.label} · Nível ${it.level ?? 1} · ${formatBonuses(it.bonuses)}${lock}${extra}</small>${passiveHtml(it)}</span>${button}</div>`;
+  }
+
+  private rows(me: PlayerState): string[] {
+    const full = me.bag.length >= BAG_SIZE;
+    if (this.tab === "sell") {
+      return me.bag.map((it) => {
+        const label = this.confirm === `venda:${it.id}` ? "Confirmar?" : `Vender 🪙 ${sellPrice(it)}`;
+        return this.row(it, `<button type="button" class="sell" data-sell="${it.id}">${label}</button>`);
+      });
+    }
+    if (this.tab === "list") {
+      const limit = this.listings.filter((l) => l.mine).length >= MARKET_MAX_LISTINGS;
+      return me.bag.map((it) => this.row(it, `<button type="button" data-price="${it.id}"${limit ? " disabled" : ""}>📢 Anunciar</button>`));
+    }
+    if (this.tab === "market") {
+      // os meus primeiro (para cancelar), depois os dos outros
+      return [...this.listings]
+        .sort((a, b) => Number(b.mine) - Number(a.mine))
+        .map((l) => {
+          if (l.mine) {
+            return this.row(l.item, `<button type="button" class="cancel" data-cancel="${l.id}"${full ? " disabled" : ""}>Cancelar</button>`, ` · <b>seu anúncio: 🪙 ${l.price}</b>`);
+          }
+          const off = full || me.gold < l.price ? " disabled" : "";
+          const label = this.confirm === `compra:${l.id}` ? "Confirmar?" : `Comprar 🪙 ${l.price}`;
+          return this.row(l.item, `<button type="button" data-market="${l.id}"${off}>${label}</button>`, ` · de ${esc(l.seller)}`);
+        });
+    }
+    // loja do NPC: o que a minha classe usa aparece primeiro
+    return [...this.stock]
+      .sort((a, b) => Number(canEquip(me.hero, me.level, b)) - Number(canEquip(me.hero, me.level, a)))
+      .map((it) => {
+        const usable = canEquip(me.hero, me.level, it);
+        const off = !usable || full || me.gold < buyPrice(it) ? " disabled" : "";
+        return this.row(it, `<button type="button" data-buy="${it.id}"${off}>${usable ? `Comprar 🪙 ${buyPrice(it)}` : "🔒"}</button>`);
+      });
   }
 
   private render() {
     const me = this.me;
     if (!me) return;
-    const items = this.tab === "buy" ? this.stock : me.bag;
     // só refaz o HTML quando algo muda (senão o clique se perde)
-    const key = JSON.stringify([this.tab, me.gold, me.bag.length, this.confirmId, items.map((it) => it.id)]);
+    const key = JSON.stringify([
+      this.tab,
+      me.gold,
+      me.level,
+      me.bag.map((it) => it.id),
+      this.confirm,
+      this.stock.map((it) => it.id),
+      this.listings.map((l) => l.id),
+    ]);
     if (key === this.last) return;
     this.last = key;
 
-    const full = me.bag.length >= BAG_SIZE;
-    const rows = items.map((it) => {
-      if (this.tab === "sell") {
-        const label = this.confirmId === it.id ? "Confirmar?" : `Vender 🪙 ${sellPrice(it)}`;
-        return this.row(it, `<button type="button" class="sell" data-sell="${it.id}">${label}</button>`);
-      }
-      const usable = canEquip(me.hero, it);
-      const price = buyPrice(it);
-      const off = !usable || full || me.gold < price ? " disabled" : "";
-      return this.row(it, `<button type="button" data-buy="${it.id}"${off}>${usable ? `Comprar 🪙 ${price}` : "🔒"}</button>`);
-    });
-    // na aba Comprar, o que a minha classe usa aparece primeiro
-    if (this.tab === "buy") {
-      const order = items.map((it, i) => [canEquip(me.hero, it) ? 0 : 1, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      rows.splice(0, rows.length, ...order.map(([, i]) => rows[i]));
-    }
-
     this.el.querySelector(".shop-gold")!.textContent = `🪙 ${me.gold} · mochila ${me.bag.length}/${BAG_SIZE}`;
     for (const b of this.el.querySelectorAll<HTMLElement>("[data-tab]")) b.classList.toggle("on", b.dataset.tab === this.tab);
+    const empty = {
+      buy: "Carregando...",
+      sell: "Sua mochila está vazia.",
+      market: "Nenhum anúncio ainda.",
+      list: "Sua mochila está vazia.",
+    }[this.tab];
     const list = this.el.querySelector<HTMLElement>(".shop-list")!;
     const scroll = list.scrollTop;
-    list.innerHTML = rows.join("") || `<div class="shop-empty">${this.tab === "sell" ? "Sua mochila está vazia." : "Carregando..."}</div>`;
+    list.innerHTML = this.rows(me).join("") || `<div class="shop-empty">${empty}</div>`;
     list.scrollTop = scroll;
   }
 }

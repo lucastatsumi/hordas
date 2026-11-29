@@ -10,7 +10,7 @@ export const PLAYER_RADIUS = 16;
 
 // ---------- raridades ----------
 
-export type Rarity = "comum" | "incomum" | "raro" | "epico" | "lendario";
+export type Rarity = "comum" | "incomum" | "raro" | "epico" | "lendario" | "mitico";
 
 export const RARITY_INFO: Record<Rarity, { label: string; color: number; css: string; mult: number; weight: number }> = {
   comum: { label: "Comum", color: 0xd0d0d0, css: "#d0d0d0", mult: 1, weight: 55 },
@@ -18,7 +18,27 @@ export const RARITY_INFO: Record<Rarity, { label: string; color: number; css: st
   raro: { label: "Raro", color: 0x4aa8ff, css: "#4aa8ff", mult: 2.4, weight: 12 },
   epico: { label: "Épico", color: 0xc06bff, css: "#c06bff", mult: 3.5, weight: 6 },
   lendario: { label: "Lendário", color: 0xffa726, css: "#ffa726", mult: 5, weight: 2 },
+  mitico: { label: "Mítico", color: 0xff2d55, css: "#ff4d6d", mult: 7, weight: 0 }, // nunca sai no sorteio comum: só de chefe
 };
+
+// ---------- itens míticos: cada um tem uma passiva única, que só vale com o item equipado ----------
+export type PassiveId =
+  | "sede" | "bastiao" // guerreiro
+  | "inverno" | "eco" // mago
+  | "veneno" | "tripla" // ladino
+  | "cacador" | "explosiva"; // arqueiro
+
+export const PASSIVES: Record<PassiveId, { name: string; desc: string }> = {
+  sede: { name: "Sede de Sangue", desc: "Parte do dano que você causa volta como vida" },
+  bastiao: { name: "Último Bastião", desc: "Com menos de 35% de vida, você toma metade do dano" },
+  inverno: { name: "Inverno Eterno", desc: "Todo ataque seu deixa o inimigo congelado e lento" },
+  eco: { name: "Eco Arcano", desc: "30% de chance de Q ou E ficarem prontos quase na hora" },
+  veneno: { name: "Presa Venenosa", desc: "Seus golpes envenenam: dano contínuo por 3 segundos" },
+  tripla: { name: "Mão Tripla", desc: "O ataque básico arremessa 3 adagas" },
+  cacador: { name: "Olho do Caçador", desc: "A flechada básica atravessa todos os inimigos" },
+  explosiva: { name: "Quarta Flecha", desc: "A cada 4 flechadas, uma explode em área" },
+};
+export const MYTHIC_LEVEL = 10; // nível para equipar um mítico
 
 // ---------- atributos ----------
 
@@ -62,22 +82,50 @@ export const SPELL_INFO: Record<SpellId, { name: string; icon: string; desc: str
 export type HeroId = "cavaleiro" | "barbaro" | "maga" | "ladina" | "encapuzado";
 
 // classe = jeito de lutar (kit de habilidades). Cada herói usa o kit da sua classe.
-export type HeroClass = "guerreiro" | "mago" | "ladino";
+export type HeroClass = "guerreiro" | "mago" | "ladino" | "arqueiro";
 
 export const HEROES: { id: HeroId; name: string; icon: string; desc: string; cls: HeroClass }[] = [
   { id: "cavaleiro", name: "Cavaleiro", icon: "🛡️", desc: "Espada e escudo, luta de perto", cls: "guerreiro" },
   { id: "maga", name: "Maga", icon: "🔮", desc: "Magias de longe, frágil", cls: "mago" },
-  { id: "ladina", name: "Ladina", icon: "🗡️", desc: "Adagas rápidas, muito ágil", cls: "ladino" },
-  { id: "barbaro", name: "Bárbaro", icon: "🪓", desc: "Força bruta das montanhas", cls: "guerreiro" },
-  { id: "encapuzado", name: "Encapuzado", icon: "🏹", desc: "Caçador das sombras", cls: "ladino" },
+  { id: "ladina", name: "Ladina", icon: "🗡️", desc: "Arremessa adagas, muito ágil", cls: "ladino" },
+  { id: "barbaro", name: "Bárbaro", icon: "🪓", desc: "Força bruta, luta de perto", cls: "guerreiro" },
+  { id: "encapuzado", name: "Encapuzado", icon: "🏹", desc: "Arco e besta, atira de longe", cls: "arqueiro" },
 ];
 export const heroClass = (h: HeroId): HeroClass => HEROES.find((x) => x.id === h)?.cls ?? "guerreiro";
 
-export const CLASS_INFO: Record<HeroClass, { name: string }> = {
-  guerreiro: { name: "Guerreiro" },
-  mago: { name: "Mago" },
-  ladino: { name: "Ladino" },
+export const CLASS_INFO: Record<HeroClass, { name: string; range: "Corpo a corpo" | "À distância" }> = {
+  guerreiro: { name: "Guerreiro", range: "Corpo a corpo" },
+  mago: { name: "Mago", range: "À distância" },
+  ladino: { name: "Ladino", range: "À distância" },
+  arqueiro: { name: "Arqueiro", range: "À distância" },
 };
+
+// magias que cada classe pode aprender ao subir de nível: quem luta de perto só aprende magia de perto
+export const CLASS_SPELLS: Record<HeroClass, SpellId[]> = {
+  guerreiro: ["orbes", "gelo"],
+  ladino: ["arcano", "fogo", "raio"],
+  mago: ["arcano", "fogo", "raio"],
+  arqueiro: ["arcano", "fogo", "raio"],
+};
+// nome da magia do jeito que a classe usa
+const MELEE_SPELLS = {
+  orbes: { name: "Lâminas Orbitais", icon: "🗡️", desc: "Lâminas giram à sua volta" },
+  gelo: { name: "Onda de Choque", icon: "💥", desc: "Onda em volta que causa dano e atordoa" },
+};
+const CLASS_SPELL_NAMES: Partial<Record<HeroClass, Partial<Record<SpellId, { name: string; icon: string; desc: string }>>>> = {
+  guerreiro: MELEE_SPELLS,
+  ladino: {
+    arcano: { name: "Adaga Teleguiada", icon: "🗡️", desc: "Adagas extras no inimigo mais perto" },
+    fogo: { name: "Adaga Explosiva", icon: "🔥", desc: "Explode em área" },
+    raio: { name: "Adaga Relâmpago", icon: "⚡", desc: "Raios em inimigos aleatórios" },
+  },
+  arqueiro: {
+    arcano: { name: "Flecha Teleguiada", icon: "🏹", desc: "Flechas extras no inimigo mais perto" },
+    fogo: { name: "Flecha Explosiva", icon: "🔥", desc: "Explode em área" },
+    raio: { name: "Flecha Trovão", icon: "⚡", desc: "Raios em inimigos aleatórios" },
+  },
+};
+export const spellInfo = (cls: HeroClass, id: SpellId) => CLASS_SPELL_NAMES[cls]?.[id] ?? SPELL_INFO[id];
 
 // habilidades de cada classe: ataque básico (automático) + Q e E (você aciona e mira com o mouse)
 export type AbilityKey = "basic" | "q" | "e";
@@ -90,12 +138,17 @@ export const HERO_KITS: Record<HeroClass, Record<AbilityKey, { name: string; ico
   mago: {
     basic: { name: "Orbe Arcano", icon: "✨", desc: "Dispara no inimigo mais perto" },
     q: { name: "Bola de Fogo", icon: "🔥", desc: "Lança na direção da mira; explode em área" },
-    e: { name: "Nova Glacial", icon: "❄️", desc: "Onda de gelo: dano e congela em volta" },
+    e: { name: "Nova Glacial", icon: "❄️", desc: "Explosão de gelo longe, na direção da mira: dano e congela" },
   },
   ladino: {
     basic: { name: "Adagas", icon: "🗡️", desc: "Arremessa adagas rápidas de alcance médio" },
     q: { name: "Rolamento", icon: "💨", desc: "Rola na direção da mira, invulnerável, e solta fumaça" },
     e: { name: "Leque de Lâminas", icon: "🌟", desc: "Lâminas para todos os lados" },
+  },
+  arqueiro: {
+    basic: { name: "Flechada", icon: "🏹", desc: "Atira no inimigo mais perto, de longe" },
+    q: { name: "Tiro Perfurante", icon: "🎯", desc: "Flecha forte na direção da mira que atravessa os inimigos" },
+    e: { name: "Leque de Flechas", icon: "🌟", desc: "Cinco flechas abertas na direção da mira" },
   },
 };
 export const DEFAULT_HERO: HeroId = "cavaleiro";
@@ -104,7 +157,12 @@ export const isHeroId = (v: unknown): v is HeroId => HEROES.some((h) => h.id ===
 // ---------- super magia ----------
 
 export const ULT_MAX = 100;
-export const ULT_INFO = { name: "Chuva de Meteoros", icon: "☄️" };
+export const ULT_INFO: Record<HeroClass, { name: string; icon: string; desc: string }> = {
+  guerreiro: { name: "Terremoto", icon: "🌋", desc: "Três pancadas no chão em volta" },
+  ladino: { name: "Chuva de Adagas", icon: "🌪️", desc: "Rajadas de adagas em todas as direções" },
+  mago: { name: "Chuva de Meteoros", icon: "☄️", desc: "Meteoros caem nos inimigos" },
+  arqueiro: { name: "Chuva de Flechas", icon: "🏹", desc: "Flechas caem numa área na direção da mira" },
+};
 
 export interface InputState {
   up: boolean;
@@ -153,12 +211,51 @@ export const roomIndex = (phase: number) => (phase - 1) % ROOMS.length;
 // mercador (NPC) no acampamento central, na frente de uma banca. Posição em px
 export const MERCHANT = { x: 1631, y: 1581 };
 export const MERCHANT_RANGE = 110;
-const SELL_PRICE: Record<Rarity, number> = { comum: 10, incomum: 25, raro: 60, epico: 150, lendario: 400 };
+const SELL_PRICE: Record<Rarity, number> = { comum: 10, incomum: 25, raro: 60, epico: 150, lendario: 400, mitico: 1500 };
 export const sellPrice = (item: { rarity: Rarity }) => SELL_PRICE[item.rarity];
 export const buyPrice = (item: { rarity: Rarity }) => SELL_PRICE[item.rarity] * 4;
 
-// item com classe só pode ser equipado por ela; sem classe, serve para todos
-export const canEquip = (hero: HeroId, item: { cls?: HeroClass }) => !item.cls || item.cls === heroClass(hero);
+// contas
+export const PASSWORD_MIN = 4;
+export const PASSWORD_MAX = 64;
+
+// mercado online (entre jogadores)
+export const MARKET_MAX_PRICE = 1_000_000;
+export const MARKET_MAX_LISTINGS = 10; // anúncios por conta
+export interface MarketListing {
+  id: number;
+  seller: string; // nome de quem anunciou
+  mine: boolean;
+  price: number;
+  item: ItemState;
+}
+
+// materiais dos itens: cada degrau é liberado num nível e deixa os atributos maiores
+export const MATERIAL_TIERS = [
+  { level: 1, mult: 1 },
+  { level: 4, mult: 1.25 },
+  { level: 8, mult: 1.55 },
+  { level: 13, mult: 1.9 },
+  { level: 19, mult: 2.3 },
+];
+export type MaterialFamily = "metal" | "madeira" | "couro" | "joia";
+// um nome para cada degrau
+export const MATERIAL_NAMES: Record<MaterialFamily, string[]> = {
+  metal: ["Bronze", "Ferro", "Aço", "Mithril", "Adamantio"],
+  madeira: ["Pinho", "Carvalho", "Freixo", "Teixo", "Ébano"],
+  couro: ["Trapo", "Couro", "Couro Batido", "Seda Élfica", "Escama de Dragão"],
+  joia: ["Cobre", "Prata", "Ouro", "Rubi", "Diamante"],
+};
+// quantos degraus estão liberados nesse nível (1 a 5)
+export const tiersUnlocked = (level: number) => MATERIAL_TIERS.filter((t) => level >= t.level).length;
+
+// por que o herói não pode usar o item (null = pode). Item com classe é só dela; o material pede nível
+export function equipLock(hero: HeroId, level: number, item: { cls?: HeroClass; level?: number }): string | null {
+  if (item.cls && item.cls !== heroClass(hero)) return `Só ${CLASS_INFO[item.cls].name}`;
+  if ((item.level ?? 1) > level) return `Nível ${item.level}`;
+  return null;
+}
+export const canEquip = (hero: HeroId, level: number, item: { cls?: HeroClass; level?: number }) => !equipLock(hero, level, item);
 
 export type HandSlot = "arma" | "secundaria";
 
@@ -170,6 +267,9 @@ export interface ItemState {
   cls?: HeroClass; // só essa classe pode equipar (e os bônus valem +25%)
   rarity: Rarity;
   bonuses: Partial<Stats>;
+  material?: string;
+  level?: number; // nível mínimo para equipar (vem do material)
+  passive?: PassiveId; // só nos míticos
 }
 
 export interface PlayerState {
@@ -239,7 +339,7 @@ export interface EnemyShotState {
 
 export interface ProjectileState {
   id: number;
-  kind: "arcano" | "fogo" | "adaga";
+  kind: "arcano" | "fogo" | "adaga" | "flecha";
   x: number;
   y: number;
 }
@@ -268,7 +368,7 @@ export interface DropState {
 
 // efeitos de um tick só (explosão, raio caindo, etc.)
 export interface FxEvent {
-  kind: "explosao" | "raio" | "nova" | "meteoro" | "aviso" | "impacto" | "dash" | "ult" | "golpe" | "giro" | "investida" | "rolamento" | "lancar" | "linha" | "bau" | "ouro";
+  kind: "explosao" | "raio" | "nova" | "meteoro" | "aviso" | "impacto" | "dash" | "ult" | "golpe" | "giro" | "investida" | "rolamento" | "lancar" | "linha" | "bau" | "ouro" | "flechas";
   amount?: number; // "ouro": quanto o jogador `owner` ganhou
   x: number;
   y: number;
@@ -308,7 +408,12 @@ export interface Snapshot {
 
 // Eventos que o CLIENTE manda para o SERVIDOR
 export interface ClientToServer {
-  join: (name: string, hero?: HeroId) => void;
+  join: (name: string, hero: HeroId | undefined, password: string) => void; // nome novo cria a conta
+  // mercado online: o ack devolve os anúncios atualizados
+  market: (ack: (listings: MarketListing[]) => void) => void;
+  marketList: (itemId: number, price: number, ack: (listings: MarketListing[]) => void) => void;
+  marketBuy: (listingId: number, ack: (listings: MarketListing[]) => void) => void;
+  marketCancel: (listingId: number, ack: (listings: MarketListing[]) => void) => void;
   input: (input: InputState) => void;
   equip: (itemId: number, slot?: EquipSlot) => void; // da mochila para o corpo (troca se ocupado)
   unequip: (slot: EquipSlot) => void; // do corpo para a mochila
@@ -326,6 +431,7 @@ export interface ClientToServer {
 // Eventos que o SERVIDOR manda para o CLIENTE
 export interface ServerToClient {
   welcome: (playerId: string) => void;
+  joinError: (message: string) => void; // não entrou (senha errada...) ou a conta entrou em outro lugar
   // texto JSON no formato WireSnapshot (shared/src/wire.ts): delta por cliente.
   // O cliente decodifica em net.ts (`onSnapshot`) e o jogo recebe o `Snapshot` de sempre.
   snapshot: (data: string) => void;

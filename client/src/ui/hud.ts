@@ -13,7 +13,9 @@ import {
   MAX_SPELL_LEVEL,
   SLOT_INFO,
   RARITY_INFO,
-  SPELL_INFO,
+  spellInfo,
+  equipLock,
+  PASSIVES,
   STAT_INFO,
   ULT_INFO,
   ULT_MAX,
@@ -51,6 +53,10 @@ export function iconHtml(it: ItemState) {
   const url = itemIcon(it.model);
   return url ? `<img class="ico-img" src="${url}" alt="">` : slotOf(it).icon;
 }
+
+// passiva dos itens míticos
+export const passiveHtml = (it: ItemState) =>
+  it.passive ? `<small class="passive">✨ ${PASSIVES[it.passive].name}: ${PASSIVES[it.passive].desc}</small>` : "";
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -100,7 +106,7 @@ export class Hud {
       <div class="actions">
         <button class="act ult" data-btn="ult" type="button">
           <span class="ult-fill"></span>
-          <span class="act-label">${ULT_INFO.icon}<small class="ult-text">R</small></span>
+          <span class="act-label"><span class="ult-icon"></span><small class="ult-text">R</small></span>
         </button>
         <button class="act ability ab-q" data-btn="q" type="button">
           <span class="ab-fill"></span>
@@ -195,7 +201,7 @@ export class Hud {
     if (action === "sell" && "itemId" in sel) {
       // épico e lendário pedem um segundo clique, para não vender sem querer
       const rarity = this.me?.bag.find((it) => it.id === sel.itemId)?.rarity;
-      if ((rarity === "epico" || rarity === "lendario") && this.confirmSell !== sel.itemId) {
+      if ((rarity === "epico" || rarity === "lendario" || rarity === "mitico") && this.confirmSell !== sel.itemId) {
         this.confirmSell = sel.itemId;
         if (this.me) this.renderInventory(this.me);
         return;
@@ -209,10 +215,12 @@ export class Hud {
   private itemCard(it: ItemState) {
     const r = RARITY_INFO[it.rarity];
     const where = slotOf(it).label.replace(" 1", "");
+    const lock = this.me ? equipLock(this.me.hero, this.me.level, it) : null;
     const mine = this.me && it.cls && it.cls === heroClass(this.me.hero);
-    const cls = it.cls ? `<small class="${mine ? "cls-ok" : "cls"}">${mine ? "⭐ Da sua classe: +25% nos bônus" : `🔒 Só ${CLASS_INFO[it.cls].name}`}</small>` : "";
+    const material = it.material ? `<small>Material: ${esc(it.material)} · Nível ${it.level}</small>` : "";
+    const cls = material + (lock ? `<small class="cls-lock">🔒 ${lock}</small>` : mine ? `<small class="cls-ok">⭐ Da sua classe: +25% nos bônus</small>` : "");
     const img = itemIcon(it.model);
-    return `<div class="item" style="--c:${r.css}">${img ? `<img class="item-img" src="${img}" alt="">` : ""}<b>${esc(it.name)}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small>${cls}</div>`;
+    return `<div class="item" style="--c:${r.css}">${img ? `<img class="item-img" src="${img}" alt="">` : ""}<b>${esc(it.name)}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small>${passiveHtml(it)}${cls}</div>`;
   }
 
   // compara o item da mochila com o que está no lugar dele
@@ -243,7 +251,7 @@ export class Hud {
       const it = me.bag[i];
       if (!it) return `<div class="inv-cell"></div>`;
       const sel = cur && "itemId" in cur && cur.itemId === it.id ? " sel" : "";
-      const locked = canEquip(me.hero, it) ? "" : " locked";
+      const locked = canEquip(me.hero, me.level, it) ? "" : " locked";
       return `<button type="button" class="inv-cell full${sel}${locked}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(it.name)}">${iconHtml(it)}</button>`;
     }).join("");
 
@@ -257,7 +265,7 @@ export class Hud {
       const it = me.bag.find((b) => b.id === cur.itemId);
       if (it) {
         const current = me.equipment[targetSlot(me, it)];
-        detail = `${this.itemCard(it)}${this.compare(it, current)}<div class="inv-actions"><button type="button" data-action="equip"${canEquip(me.hero, it) ? "" : " disabled"}>${!canEquip(me.hero, it) ? "🔒 Bloqueado" : current ? "Trocar" : "Equipar"}</button><button type="button" class="sell" data-action="sell">${this.confirmSell === it.id ? "Confirmar?" : `Vender 🪙 ${sellPrice(it)}`}</button><button type="button" class="danger" data-action="discard">Descartar</button></div>`;
+        detail = `${this.itemCard(it)}${this.compare(it, current)}<div class="inv-actions"><button type="button" data-action="equip"${canEquip(me.hero, me.level, it) ? "" : " disabled"}>${!canEquip(me.hero, me.level, it) ? "🔒 Bloqueado" : current ? "Trocar" : "Equipar"}</button><button type="button" class="sell" data-action="sell">${this.confirmSell === it.id ? "Confirmar?" : `Vender 🪙 ${sellPrice(it)}`}</button><button type="button" class="danger" data-action="discard">Descartar</button></div>`;
       } else {
         this.selected = null;
       }
@@ -331,6 +339,9 @@ export class Hud {
 
     // habilidades Q/E do kit do herói
     const kit = HERO_KITS[heroClass(me.hero)];
+    const ult = ULT_INFO[heroClass(me.hero)];
+    this.set(".ult-icon", "text", ult.icon);
+    this.q(".ult").title = `${ult.name}: ${ult.desc}`;
     this.set(".ab-q .ab-icon", "text", kit.q.icon);
     this.set(".ab-e .ab-icon", "text", kit.e.icon);
     this.q(".ab-q").title = `${kit.q.name}: ${kit.q.desc}`;
@@ -380,7 +391,7 @@ export class Hud {
       (Object.keys(me.spells) as SpellId[])
         .map((id) => {
           const lv = me.spells[id] ?? 0;
-          const info = SPELL_INFO[id];
+          const info = spellInfo(heroClass(me.hero), id);
           const pips = Array.from({ length: MAX_SPELL_LEVEL }, (_, i) => `<i class="${i < lv ? "on" : ""}"></i>`).join("");
           return `<div class="spell" title="${info.name}: ${info.desc}"><div class="icon">${info.icon}</div><div class="pips">${pips}</div><small>${info.name}</small></div>`;
         })
@@ -405,7 +416,7 @@ export class Hud {
   notice(text: string, rarity?: Rarity) {
     const feed = this.q(".feed");
     const div = document.createElement("div");
-    div.className = "feed-item" + (rarity === "lendario" ? " legendary" : "");
+    div.className = "feed-item" + (rarity === "lendario" || rarity === "mitico" ? " legendary" : "");
     div.textContent = text;
     div.style.color = rarity ? RARITY_INFO[rarity].css : "#ffffff";
     feed.prepend(div);

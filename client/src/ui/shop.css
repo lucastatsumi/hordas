@@ -100,6 +100,66 @@
 .shop .shop-row button.sell {
   background: #2e8b57;
 }
+.shop .shop-row button.cancel {
+  background: #8a2b3a;
+}
+.shop .shop-row button:disabled {
+  background: #555;
+}
+.shop-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px;
+  background: rgba(255, 224, 102, 0.12);
+  border: 2px solid #ffe066;
+  border-radius: 10px;
+}
+.shop-price[hidden] {
+  display: none;
+}
+.shop-price span {
+  flex-basis: 100%;
+}
+.shop-price input {
+  flex: 1;
+  min-width: 100px;
+  padding: 8px 10px;
+  font-size: 18px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.5);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+}
+
+/* aviso de que não deu para entrar (game.ts) */
+.join-error {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 8, 24, 0.92);
+  color: #fff;
+  font-family: "Lilita One", system-ui, sans-serif;
+  font-size: 22px;
+  text-align: center;
+  pointer-events: auto;
+}
+.join-error button {
+  font-family: inherit;
+  font-size: 22px;
+  padding: 10px 36px;
+  color: #2a1a00;
+  background: #ffe066;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+}
 .shop-empty {
   padding: 20px;
   text-align: center;

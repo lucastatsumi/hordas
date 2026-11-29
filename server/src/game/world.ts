@@ -25,6 +25,7 @@ export function createWorld(): World {
     bossReleased: false,
     nextRoomAt: 0,
     shop: [],
+    shopLevel: 1,
     spawnTimer: 1,
     nextBossAt: FIRST_BOSS_AT,
     bossCount: 0,

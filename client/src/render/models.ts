@@ -704,6 +704,20 @@ export function createGemModel(): Model {
 
 export function createProjectileModel(kind: string): Model {
   const root = new THREE.Group();
+  if (kind === "flecha") {
+    // haste + ponta, apontando para frente (+Z)
+    const shaft = new THREE.Mesh(geo.box, mats.wood);
+    shaft.scale.set(0.07, 0.07, 1.1);
+    const tip = new THREE.Mesh(geo.ear, mats.bullet);
+    tip.scale.set(0.35, 0.4, 0.35);
+    tip.rotation.x = Math.PI / 2;
+    tip.position.z = 0.65;
+    const arrow = new THREE.Group();
+    arrow.add(shaft, tip);
+    arrow.position.y = 1.1;
+    root.add(arrow);
+    return { root, color: 0xffe0a0, flash() {}, dispose() {}, animate() {} };
+  }
   if (kind === "adaga") {
     const blade = instantiateStatic(itemModelPath("dagger"), 0.9);
     const spin = new THREE.Group();
@@ -781,7 +795,7 @@ export function createOrbModel(): Model {
 
 // ---------- drops ----------
 
-const BEAM_HEIGHT: Record<string, number> = { comum: 0, incomum: 2, raro: 3.5, epico: 5.5, lendario: 10 };
+const BEAM_HEIGHT: Record<string, number> = { comum: 0, incomum: 2, raro: 3.5, epico: 5.5, lendario: 10, mitico: 15 };
 
 // baú do mapa: tier 1 madeira, 2 reforçado (prata), 3 dourado. A tampa abre de verdade.
 export function createChestModel(tier: number): Model & { setOpen(open: boolean): void } {
@@ -849,7 +863,8 @@ export function createItemDropModel(rarity: string, color: number, model?: strin
   }
   root.add(chest, blobShadow(0.5));
 
-  const glow = glowSprite(color, rarity === "lendario" ? 3.2 : rarity === "comum" ? 1.2 : 2);
+  const top = rarity === "lendario" || rarity === "mitico";
+  const glow = glowSprite(color, top ? 3.2 : rarity === "comum" ? 1.2 : 2);
   glow.position.y = 0.4;
   root.add(glow);
 
@@ -864,7 +879,7 @@ export function createItemDropModel(rarity: string, color: number, model?: strin
       depthWrite: false,
     });
     const beam = new THREE.Mesh(geo.beam, beamMat);
-    beam.scale.set(rarity === "lendario" ? 0.5 : 0.3, h, rarity === "lendario" ? 0.5 : 0.3);
+    beam.scale.set(top ? 0.5 : 0.3, h, top ? 0.5 : 0.3);
     beam.position.y = h / 2;
     root.add(beam);
   }

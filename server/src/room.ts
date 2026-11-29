@@ -2,7 +2,7 @@
 // O servidor é AUTORITATIVO: toda a simulação roda aqui, o cliente só manda input e desenha.
 import type { Server } from "socket.io";
 import { monitorEventLoopDelay } from "node:perf_hooks";
-import { SLOT_INFO, TICK_RATE, type ClientToServer, type EquipSlot, type HeroId, type InputState, type ServerToClient } from "../../shared/src/protocol";
+import { SLOT_INFO, TICK_RATE, equipLock,type ClientToServer, type EquipSlot, type HeroId, type InputState, type ServerToClient } from "../../shared/src/protocol";
 import { createWorld, toSnapshot } from "./game/world";
 import { createPlayer, updatePlayers } from "./game/players";
 import { updateEnemies, updateEnemyShots } from "./game/enemies";
@@ -10,9 +10,11 @@ import { updatePhase } from "./game/phases";
 import { updateProjectiles, updateSpells } from "./game/spells";
 import { updatePickups } from "./game/progression";
 import { updateChests } from "./game/chests";
-import { discardItem, equipItem, unequipItem } from "./game/items";
-import { buyItem, sellItem } from "./game/shop";
-import type { World } from "./game/types";
+import { discardItem, equipItem, restoreEquipment, unequipItem } from "./game/items";
+import { buyItem, refreshStock, sellItem } from "./game/shop";
+import { buyListing, cancelListing, listItem, marketView } from "./game/market";
+import type { Player, World } from "./game/types";
+import type { Store } from "./accounts";
 import { ClientView, TickPayload } from "./sync";
 
 // números do servidor para diagnóstico (GET /stats e log a cada 30 s)
@@ -31,6 +33,7 @@ const emptyStats = (): NetStats => ({ ticks: 0, simMs: 0, sendMs: 0, maxTickMs: 
 // cliente com mais que isso de pacotes na fila (rede dele/do servidor não está dando conta): pula o snapshot
 // deste tick em vez de acumular atraso (o próximo delta leva tudo que mudou)
 const MAX_QUEUE = 3;
+const SAVE_EVERY_MS = 10_000; // ouro e itens de quem está jogando vão para o disco nesse intervalo
 
 
 export class Room {
@@ -43,8 +46,12 @@ export class Room {
   lastStats: Record<string, number> = {};
   private loopDelay = monitorEventLoopDelay({ resolution: 10 });
 
-  constructor(private io: Server<ClientToServer, ServerToClient>) {
+  constructor(
+    private io: Server<ClientToServer, ServerToClient>,
+    readonly store: Store,
+  ) {
     this.schedule();
+    setInterval(() => this.save(), SAVE_EVERY_MS);
     setInterval(() => this.rollStats(), 30_000);
     this.loopDelay.enable();
   }
@@ -63,12 +70,55 @@ export class Room {
     setTimeout(loop, period);
   }
 
-  addPlayer(id: string, name: string, hero?: HeroId) {
-    this.world.players.set(id, createPlayer(id, name, hero));
+  has(id: string) {
+    return this.world.players.has(id);
+  }
+
+  // entra com a conta `key` (já conferida): carrega ouro, mochila e o equipamento daquele herói
+  addPlayer(id: string, key: string, hero?: HeroId) {
+    // mesma conta em outro lugar: salva e derruba a antiga antes (senão os itens duplicariam)
+    for (const old of [...this.world.players.values()]) {
+      if (old.account !== key) continue;
+      this.removePlayer(old.id);
+      const socket = this.io.sockets.sockets.get(old.id);
+      socket?.emit("joinError", "Sua conta entrou em outro lugar.");
+      socket?.disconnect(true);
+    }
+    const account = this.store.accounts.get(key)!;
+    const p = createPlayer(id, account.name, hero);
+    p.account = key;
+    p.gold = account.gold;
+    p.bag = [...account.bag];
+    const saved = account.heroes[p.hero];
+    if (saved) {
+      p.level = saved.level;
+      p.xp = saved.xp;
+      p.xpToNext = saved.xpToNext;
+      p.spells = { ...saved.spells };
+      // níveis ganhos depois de todas as magias no máximo viram +5 de Poder (progression.ts)
+      const spellLevels = Object.values(p.spells).reduce((a, b) => a + (b ?? 0), 0);
+      p.stats.power += 5 * Math.max(0, p.level - 1 - spellLevels);
+      restoreEquipment(p, saved.equipment);
+    }
+    this.world.players.set(id, p);
     this.views.set(id, new ClientView()); // (re)começa com snapshot completo
+    this.save();
+  }
+
+  // copia quem está jogando para as contas e grava tudo junto (ouro, itens e anúncios sempre combinando)
+  save() {
+    for (const p of this.world.players.values()) {
+      const account = p.account ? this.store.accounts.get(p.account) : undefined;
+      if (!account) continue;
+      account.gold = p.gold;
+      account.bag = p.bag;
+      account.heroes[p.hero] = { equipment: p.equipment, level: p.level, xp: p.xp, xpToNext: p.xpToNext, spells: p.spells };
+    }
+    this.store.save();
   }
 
   removePlayer(id: string) {
+    this.save();
     this.world.players.delete(id);
     this.views.delete(id);
     if (this.world.players.size === 0) this.world = createWorld();
@@ -102,7 +152,10 @@ export class Room {
   equip(id: string, itemId: unknown, slot: unknown) {
     const p = this.world.players.get(id);
     if (!p || typeof itemId !== "number") return;
-    if (!equipItem(p, itemId, isSlot(slot) ? slot : undefined)) this.world.notices.push({ playerId: id, text: "🔒 Sua classe não usa esse item!" });
+    const item = p.bag.find((it) => it.id === itemId);
+    if (!equipItem(p, itemId, isSlot(slot) ? slot : undefined) && item) {
+      this.world.notices.push({ playerId: id, text: `🔒 Não dá para equipar: ${equipLock(p.hero, p.level, item)}` });
+    }
   }
 
   unequip(id: string, slot: unknown) {
@@ -120,13 +173,16 @@ export class Room {
   // ---------- mercador ----------
 
   shop(id: string, ack: unknown) {
-    if (this.world.players.has(id) && typeof ack === "function") ack(this.world.shop);
+    if (!this.world.players.has(id) || typeof ack !== "function") return;
+    refreshStock(this.world);
+    ack(this.world.shop);
   }
 
   buy(id: string, itemId: unknown, ack: unknown) {
     const p = this.world.players.get(id);
     if (!p || typeof itemId !== "number") return;
     this.world.notices.push({ playerId: id, text: buyItem(this.world, p, itemId) });
+    this.save();
     this.shop(id, ack);
   }
 
@@ -134,6 +190,35 @@ export class Room {
     const p = this.world.players.get(id);
     if (!p || typeof itemId !== "number") return;
     this.world.notices.push({ playerId: id, text: sellItem(p, itemId) });
+    this.save();
+  }
+
+  // ---------- mercado online ----------
+
+  market(id: string, ack: unknown) {
+    const p = this.world.players.get(id);
+    if (p && typeof ack === "function") ack(marketView(this.store, p));
+  }
+
+  marketList(id: string, itemId: unknown, price: unknown, ack: unknown) {
+    this.trade(id, ack, (p) => (typeof itemId === "number" && typeof price === "number" ? listItem(this.store, p, itemId, price) : null));
+  }
+
+  marketBuy(id: string, listingId: unknown, ack: unknown) {
+    this.trade(id, ack, (p) => (typeof listingId === "number" ? buyListing(this.world, this.store, p, listingId) : null));
+  }
+
+  marketCancel(id: string, listingId: unknown, ack: unknown) {
+    this.trade(id, ack, (p) => (typeof listingId === "number" ? cancelListing(this.store, p, listingId) : null));
+  }
+
+  private trade(id: string, ack: unknown, action: (p: Player) => string | null) {
+    const p = this.world.players.get(id);
+    if (!p) return;
+    const text = action(p);
+    if (text) this.world.notices.push({ playerId: id, text });
+    this.save();
+    this.market(id, ack);
   }
 
   private tick() {

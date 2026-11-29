@@ -6,7 +6,8 @@ import {
   MERCHANT,
   MERCHANT_RANGE,
   buyPrice,
-  canEquip,
+  equipLock,
+  tiersUnlocked,
   sellPrice,
   type HeroClass,
   type ItemState,
@@ -15,18 +16,29 @@ import { rollItem } from "./items";
 import type { Player, World } from "./types";
 
 // quantos itens de cada grupo ficam à venda (undefined = serve para todas as classes)
-const STOCK: (HeroClass | undefined)[] = ["guerreiro", "mago", "ladino", undefined].flatMap(
+const STOCK: (HeroClass | undefined)[] = ["guerreiro", "mago", "ladino", "arqueiro", undefined].flatMap(
   (cls) => Array<HeroClass | undefined>(3).fill(cls as HeroClass | undefined),
 );
 
 // o mercador não vende lendário (esses só caindo de monstro e baú)
 function stockItem(world: World, cls: HeroClass | undefined): ItemState {
-  let item = rollItem(world);
-  for (let i = 0; i < 200 && (item.cls !== cls || item.rarity === "lendario"); i++) item = rollItem(world);
+  let item = rollItem(world, "comum", world.shopLevel);
+  for (let i = 0; i < 400 && (item.cls !== cls || item.rarity === "lendario"); i++) item = rollItem(world, "comum", world.shopLevel);
   return item;
 }
 
-export const makeStock = (world: World) => STOCK.map((cls) => stockItem(world, cls));
+const topLevel = (world: World) => Math.max(1, ...[...world.players.values()].map((p) => p.level));
+
+// os materiais da loja acompanham o maior nível de quem está jogando
+export function makeStock(world: World) {
+  world.shopLevel = topLevel(world);
+  return STOCK.map((cls) => stockItem(world, cls));
+}
+
+// alguém liberou um material novo: a loja renova a mercadoria
+export function refreshStock(world: World) {
+  if (tiersUnlocked(topLevel(world)) > tiersUnlocked(world.shopLevel)) world.shop = makeStock(world);
+}
 
 export const nearMerchant = (p: Player) => p.alive && Math.hypot(p.x - MERCHANT.x, p.y - MERCHANT.y) <= MERCHANT_RANGE;
 
@@ -37,7 +49,8 @@ export function buyItem(world: World, p: Player, itemId: number): string {
   if (index < 0) return "🛒 Esse item já foi vendido.";
   const item = world.shop[index];
   const price = buyPrice(item);
-  if (!canEquip(p.hero, item)) return "🔒 Sua classe não usa esse item!";
+  const lock = equipLock(p.hero, p.level, item);
+  if (lock) return `🔒 Você não pode usar esse item: ${lock}`;
   if (p.gold < price) return "🪙 Ouro insuficiente.";
   if (p.bag.length >= BAG_SIZE) return "🎒 Mochila cheia!";
   p.gold -= price;

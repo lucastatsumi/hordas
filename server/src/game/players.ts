@@ -1,6 +1,7 @@
 // Dono: A — Herculano (jogador, movimento, pulo e dash)
 import { DEFAULT_HERO, ULT_MAX, WORLD, type HeroId, type Stats } from "../../../shared/src/protocol";
 import { isPlayerPositionClear, movePlayer } from "../../../shared/src/playerMovement";
+import { hasPassive } from "./mythics";
 import type { Player, World } from "./types";
 
 export const BASE_STATS: Stats = {
@@ -99,7 +100,9 @@ export function canBeHit(p: Player) {
 export function damagePlayer(p: Player, amount: number) {
   if (!canBeHit(p)) return;
   const reduction = p.stats.armor / (p.stats.armor + 50);
-  p.hp -= amount * (1 - reduction);
+  // Último Bastião (mítico): quase caindo, toma metade do dano
+  const bastion = p.hp < p.stats.maxHp * 0.35 && hasPassive(p, "bastiao") ? 0.5 : 1;
+  p.hp -= amount * (1 - reduction) * bastion;
   if (p.hp <= 0) {
     p.hp = 0;
     p.alive = false;

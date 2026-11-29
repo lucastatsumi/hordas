@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Server } from "socket.io";
 import { isHeroId, type ClientToServer, type ServerToClient } from "../../shared/src/protocol";
 import { Room } from "./room";
+import { Store } from "./accounts";
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -45,7 +46,7 @@ const http = createServer((req, res) => {
       const t = s.conn.transport.name;
       transports[t] = (transports[t] ?? 0) + 1;
     }
-    res.end(JSON.stringify({ sockets: io.engine.clientsCount, transports, uptimeS: Math.round(process.uptime()), ...room.lastStats }));
+    res.end(JSON.stringify({ sockets: io.engine.clientsCount, transports, uptimeS: Math.round(process.uptime()), saveOk: store.ok, ...room.lastStats }));
     return;
   }
   if (req.url?.split("?", 1)[0] === "/version.json") {
@@ -96,14 +97,39 @@ const io = new Server<ClientToServer, ServerToClient>(http, {
 });
 
 // Por enquanto existe uma sala só. Salas com código = tarefa no TASKS.md.
-const room = new Room(io);
+const store = new Store();
+const room = new Room(io, store);
+
+// o systemd manda SIGTERM no reinício do deploy: salva antes de sair
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    room.save();
+    process.exit(0);
+  });
+}
 
 io.on("connection", (socket) => {
-  socket.on("join", (name, hero) => {
-    const safeName = String(name ?? "").trim().slice(0, 16) || "Jogador";
-    room.addPlayer(socket.id, safeName, isHeroId(hero) ? hero : undefined);
-    socket.emit("welcome", socket.id);
-    console.log(`+ ${safeName} entrou (${socket.id})`);
+  let joining = false;
+  socket.on("join", async (name, hero, password) => {
+    if (joining || room.has(socket.id)) return;
+    joining = true;
+    try {
+      const safeName = String(name ?? "").trim().slice(0, 16);
+      const result = await store.login(safeName, typeof password === "string" ? password : "");
+      if (!socket.connected) return; // desistiu enquanto a senha era conferida
+      if ("error" in result) {
+        socket.emit("joinError", result.error);
+        return;
+      }
+      room.addPlayer(socket.id, result.key, isHeroId(hero) ? hero : undefined);
+      socket.emit("welcome", socket.id);
+      console.log(`+ ${safeName} entrou (${socket.id})`);
+    } catch (err) {
+      console.error("[contas] erro ao entrar:", err);
+      socket.emit("joinError", "Erro no servidor. Tente de novo.");
+    } finally {
+      joining = false;
+    }
   });
 
   socket.on("input", (input) => room.setInput(socket.id, input));
@@ -113,6 +139,10 @@ io.on("connection", (socket) => {
   socket.on("shop", (ack) => room.shop(socket.id, ack));
   socket.on("buy", (itemId, ack) => room.buy(socket.id, itemId, ack));
   socket.on("sell", (itemId) => room.sell(socket.id, itemId));
+  socket.on("market", (ack) => room.market(socket.id, ack));
+  socket.on("marketList", (itemId, price, ack) => room.marketList(socket.id, itemId, price, ack));
+  socket.on("marketBuy", (listingId, ack) => room.marketBuy(socket.id, listingId, ack));
+  socket.on("marketCancel", (listingId, ack) => room.marketCancel(socket.id, listingId, ack));
   // medidor de ping: responde na hora (o cliente mede o tempo de ida e volta)
   socket.on("latency", (_clientTime, ack) => {
     if (typeof ack === "function") ack(Date.now());

@@ -23,6 +23,7 @@ const LOOKS: Record<Rarity, Look> = {
   raro: { scale: 1.1, tint: 0xbfe0ff, emissive: 0x1e78ff, glow: 0.6, halo: 1.1, sparks: 0 },
   epico: { scale: 1.22, tint: 0xe3b8ff, emissive: 0x9b30ff, glow: 0.85, halo: 1.7, sparks: 14 },
   lendario: { scale: 1.45, tint: 0xffd45a, emissive: 0xff7a00, glow: 1.15, halo: 2.6, sparks: 34 },
+  mitico: { scale: 1.6, tint: 0xff6b80, emissive: 0xff0033, glow: 1.3, halo: 3, sparks: 44 },
 };
 
 // ---------- como cada modelo fica na mão ----------
@@ -62,7 +63,7 @@ function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlo
     mat.emissive?.setHex(look.emissive);
     mat.emissiveIntensity = look.glow;
     if (rarity === "comum") (mat.roughness = 1), (mat.metalness = 0);
-    if (rarity === "lendario") (mat.roughness = 0.3), (mat.metalness = 0.6);
+    if (rarity === "lendario" || rarity === "mitico") (mat.roughness = 0.3), (mat.metalness = 0.6);
     m.material = mat;
     materials.push(mat);
   });
@@ -110,7 +111,7 @@ function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlo
   return {
     update(t, dt, visible) {
       holder.visible = visible;
-      if (rarity === "lendario" || rarity === "epico") {
+      if (rarity === "mitico" || rarity === "lendario" || rarity === "epico") {
         for (const m of materials) m.emissiveIntensity = look.glow * (0.8 + Math.sin(t * 6) * 0.2);
       }
       if (halo) {
@@ -133,7 +134,7 @@ function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlo
         } else if (visible && wait <= 0) {
           wait = 0.6 / sparks.length;
           f.max = f.life = 0.4 + Math.random() * 0.35;
-          f.size = (rarity === "lendario" ? 0.45 : 0.25) + Math.random() * 0.2;
+          f.size = (rarity === "lendario" || rarity === "mitico" ? 0.45 : 0.25) + Math.random() * 0.2;
           f.vx = (Math.random() - 0.5) * 0.6;
           f.vz = (Math.random() - 0.5) * 0.6;
           point(f.s.position);

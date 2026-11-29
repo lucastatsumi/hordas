@@ -62,7 +62,8 @@
   top: 22px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 40px;
+  font-size: clamp(12px, 1.45vw, 26px); /* fase, sala e monstros que faltam: sempre em uma linha */
+  white-space: nowrap;
 }
 
 .players {
@@ -647,9 +648,13 @@
   display: block;
   clear: both;
 }
-.item small.cls {
+.item small.passive {
   display: block;
-  opacity: 0.6;
+  color: #ff8fa3;
+}
+.item small.cls-lock {
+  display: block;
+  color: #ff8080;
 }
 .item small.cls-ok {
   display: block;

@@ -1,10 +1,12 @@
 // Dono: B — Leo (gameplay: kits dos heróis)
-// Cada classe tem: ataque básico AUTOMÁTICO + Q e E que o jogador aciona (mira = input.aim).
-// Para mexer no balanceamento, altere só a tabela KITS.
-import { WORLD, heroClass, type AbilityKey, type HeroClass } from "../../../shared/src/protocol";
+// Cada classe tem: ataque básico AUTOMÁTICO + Q e E que o jogador aciona (mira = input.aim) + super no R.
+// O guerreiro só fere de perto; mago e arqueiro atacam de longe; o ladino arremessa adagas (alcance médio).
+// Para mexer no balanceamento, altere as tabelas abaixo.
+import { ULT_MAX, WORLD, heroClass, type AbilityKey, type HeroClass } from "../../../shared/src/protocol";
 import { startDash } from "./players";
+import { hasPassive } from "./mythics";
 import { dealDamage, enemiesInRange, nearestEnemies } from "./spells";
-import type { Enemy, Player, World } from "./types";
+import type { Enemy, Player, Projectile, World } from "./types";
 
 type Kit = Record<AbilityKey, { cooldown: number }>;
 
@@ -12,18 +14,35 @@ const KITS: Record<HeroClass, Kit> = {
   guerreiro: { basic: { cooldown: 0.8 }, q: { cooldown: 6 }, e: { cooldown: 8 } },
   mago: { basic: { cooldown: 0.75 }, q: { cooldown: 3.5 }, e: { cooldown: 9 } },
   ladino: { basic: { cooldown: 0.45 }, q: { cooldown: 4 }, e: { cooldown: 7 } },
+  arqueiro: { basic: { cooldown: 0.55 }, q: { cooldown: 5 }, e: { cooldown: 7 } },
 };
 
 // números de cada golpe (px e dano base, antes de Poder/crítico)
+const ADAGA_ALCANCE = 340; // alcance do ataque básico do ladino
 const GOLPE = { range: 80, arc: Math.PI * 0.75, damage: 16, push: 55 };
 const INVESTIDA = { distance: 240, width: 45, damage: 22 };
 const REDEMOINHO = { radius: 130, damage: 28, push: 95 };
 const ORBE = { range: 480, speed: 560, damage: 11 };
 const BOLA_DE_FOGO = { speed: 430, life: 1.0, damage: 32, aoe: 95 };
-const NOVA = { radius: 170, damage: 14, slow: 2.5 };
-const ADAGA = { range: 340, speed: 720, damage: 8 };
+const NOVA = { cast: 280, reach: 450, radius: 140, damage: 18, slow: 2.5 };
+const ADAGA = { range: ADAGA_ALCANCE, speed: 720, damage: 8 };
 const ROLAMENTO = { smoke: 95, slow: 2 };
-const LEQUE = { count: 12, damage: 12 };
+const LEQUE_ADAGAS = { count: 12, damage: 12, life: 0.5 };
+const FLECHA = { range: 520, speed: 760, damage: 10 };
+const PERFURANTE = { speed: 900, life: 0.75, damage: 28 };
+const LEQUE = { count: 5, spread: 0.7, speed: 760, life: 0.65, damage: 14 };
+
+// super (R) de cada classe: dura `time` segundos e bate a cada `every`
+const ULTS: Record<HeroClass, { time: number; every: number; invuln: number; radius: number }> = {
+  guerreiro: { time: 1.5, every: 0.5, invuln: 1.5, radius: 190 }, // Terremoto
+  ladino: { time: 3, every: 0.25, invuln: 1, radius: ADAGA_ALCANCE }, // Chuva de Adagas
+  mago: { time: 3, every: 0.09, invuln: 1, radius: 450 }, // Chuva de Meteoros
+  arqueiro: { time: 3, every: 0.1, invuln: 1, radius: 200 }, // Chuva de Flechas
+};
+const TERREMOTO = { damage: 65, push: 60 };
+const CHUVA_ADAGAS = { count: 8, damage: 14, turn: 0.31 };
+const METEORO = { damage: 40, radius: 90 };
+const CHUVA = { damage: 26, radius: 60, cast: 320, reach: 520 };
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const angleDiff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -34,6 +53,14 @@ function aimOf(p: Player) {
   return Number.isFinite(a) ? (a as number) : Math.atan2(p.dirY, p.dirX);
 }
 
+// ponto onde cai um ataque lançado à distância: no inimigo mais perto na direção da mira, ou `cast` px à frente
+function aimPoint(world: World, p: Player, cast: number, reach: number) {
+  const a = aimOf(p);
+  const target = nearestEnemies(world, p.x, p.y, reach, 99).find((e) => angleDiff(Math.atan2(e.y - p.y, e.x - p.x), a) < 0.45);
+  if (target) return { x: target.x, y: target.y };
+  return { x: clamp(p.x + Math.cos(a) * cast, 0, WORLD.width), y: clamp(p.y + Math.sin(a) * cast, 0, WORLD.height) };
+}
+
 function push(e: Enemy, fromX: number, fromY: number, amount: number) {
   if (e.boss) amount *= 0.15;
   const d = Math.hypot(e.x - fromX, e.y - fromY) || 1;
@@ -41,11 +68,11 @@ function push(e: Enemy, fromX: number, fromY: number, amount: number) {
   e.y = clamp(e.y + ((e.y - fromY) / d) * amount, 0, WORLD.height);
 }
 
-function fx(world: World, p: Player, kind: "golpe" | "giro" | "investida" | "rolamento" | "lancar" | "nova", anim: AbilityKey, angle: number, radius?: number) {
+function fx(world: World, p: Player, kind: "golpe" | "giro" | "investida" | "rolamento" | "lancar", anim: AbilityKey, angle: number, radius?: number) {
   world.fx.push({ kind, x: Math.round(p.x), y: Math.round(p.y), owner: p.id, angle, anim, radius });
 }
 
-function projectile(world: World, p: Player, kind: "arcano" | "fogo" | "adaga", angle: number, speed: number, damage: number, life: number, aoe = 0) {
+function projectile(world: World, p: Player, kind: Projectile["kind"], angle: number, speed: number, damage: number, life: number, aoe = 0, pierce?: number[]) {
   world.projectiles.push({
     id: world.nextId(),
     ownerId: p.id,
@@ -57,40 +84,47 @@ function projectile(world: World, p: Player, kind: "arcano" | "fogo" | "adaga", 
     damage,
     life,
     aoe,
+    pierce,
   });
+}
+
+// corte à frente (guerreiro): ataca o inimigo mais perto que estiver colado
+function slashAttack(world: World, p: Player, g: { range: number; arc: number; damage: number; push: number }) {
+  const [t] = nearestEnemies(world, p.x, p.y, g.range + 30, 1);
+  if (!t) return false;
+  const angle = Math.atan2(t.y - p.y, t.x - p.x);
+  for (const e of enemiesInRange(world, p.x, p.y, g.range + 70)) {
+    if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 > (g.range + e.radius) ** 2) continue;
+    if (angleDiff(Math.atan2(e.y - p.y, e.x - p.x), angle) > g.arc / 2) continue;
+    dealDamage(p, e, g.damage);
+    push(e, p.x, p.y, g.push);
+  }
+  fx(world, p, "golpe", "basic", angle, g.range);
+  return true;
+}
+
+// fere quem estiver perto do caminho de uma investida
+function hitPath(world: World, p: Player, angle: number, distance: number, width: number, damage: number, shove: number) {
+  const ex = p.x + Math.cos(angle) * distance;
+  const ey = p.y + Math.sin(angle) * distance;
+  for (const e of enemiesInRange(world, p.x, p.y, distance + 60)) {
+    const t = clamp(((e.x - p.x) * (ex - p.x) + (e.y - p.y) * (ey - p.y)) / distance ** 2, 0, 1);
+    const cx = p.x + (ex - p.x) * t;
+    const cy = p.y + (ey - p.y) * t;
+    if (Math.hypot(e.x - cx, e.y - cy) > width + e.radius) continue;
+    dealDamage(p, e, damage);
+    if (shove) push(e, cx, cy, shove);
+  }
 }
 
 // ---------- habilidades (retornam true se usaram; false = não tinha alvo, tenta de novo logo) ----------
 
 const ABILITIES: Record<HeroClass, Record<AbilityKey, (world: World, p: Player) => boolean>> = {
   guerreiro: {
-    basic(world, p) {
-      const [t] = nearestEnemies(world, p.x, p.y, GOLPE.range + 30, 1);
-      if (!t) return false;
-      const angle = Math.atan2(t.y - p.y, t.x - p.x);
-      for (const e of enemiesInRange(world, p.x, p.y, GOLPE.range + 30)) {
-        const reach = GOLPE.range + e.radius;
-        if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 > reach ** 2) continue;
-        if (angleDiff(Math.atan2(e.y - p.y, e.x - p.x), angle) > GOLPE.arc / 2) continue;
-        dealDamage(p, e, GOLPE.damage);
-        push(e, p.x, p.y, GOLPE.push);
-      }
-      fx(world, p, "golpe", "basic", angle, GOLPE.range);
-      return true;
-    },
+    basic: (world, p) => slashAttack(world, p, GOLPE),
     q(world, p) {
       const a = aimOf(p);
-      const ex = p.x + Math.cos(a) * INVESTIDA.distance;
-      const ey = p.y + Math.sin(a) * INVESTIDA.distance;
-      // acerta quem estiver perto do caminho (segmento p -> fim)
-      for (const e of enemiesInRange(world, p.x, p.y, INVESTIDA.distance + 60)) {
-        const t = clamp(((e.x - p.x) * (ex - p.x) + (e.y - p.y) * (ey - p.y)) / INVESTIDA.distance ** 2, 0, 1);
-        const cx = p.x + (ex - p.x) * t;
-        const cy = p.y + (ey - p.y) * t;
-        if (Math.hypot(e.x - cx, e.y - cy) > INVESTIDA.width + e.radius) continue;
-        dealDamage(p, e, INVESTIDA.damage);
-        push(e, cx, cy, 40);
-      }
+      hitPath(world, p, a, INVESTIDA.distance, INVESTIDA.width, INVESTIDA.damage, 40);
       startDash(p, Math.cos(a), Math.sin(a), INVESTIDA.distance / 1250, 0.35);
       fx(world, p, "investida", "q", a);
       return true;
@@ -121,11 +155,13 @@ const ABILITIES: Record<HeroClass, Record<AbilityKey, (world: World, p: Player) 
       return true;
     },
     e(world, p) {
-      for (const e of enemiesInRange(world, p.x, p.y, NOVA.radius)) {
+      const at = aimPoint(world, p, NOVA.cast, NOVA.reach);
+      for (const e of enemiesInRange(world, at.x, at.y, NOVA.radius)) {
         dealDamage(p, e, NOVA.damage);
         e.slowTimer = NOVA.slow;
       }
-      fx(world, p, "nova", "e", aimOf(p), NOVA.radius);
+      fx(world, p, "lancar", "e", aimOf(p));
+      world.fx.push({ kind: "nova", x: Math.round(at.x), y: Math.round(at.y), radius: NOVA.radius });
       return true;
     },
   },
@@ -135,7 +171,10 @@ const ABILITIES: Record<HeroClass, Record<AbilityKey, (world: World, p: Player) 
       const [t] = nearestEnemies(world, p.x, p.y, ADAGA.range, 1);
       if (!t) return false;
       const a = Math.atan2(t.y - p.y, t.x - p.x);
-      projectile(world, p, "adaga", a, ADAGA.speed, ADAGA.damage, ADAGA.range / ADAGA.speed + 0.05);
+      // Mão Tripla (mítico): três adagas abertas
+      for (const spread of hasPassive(p, "tripla") ? [-0.2, 0, 0.2] : [0]) {
+        projectile(world, p, "adaga", a + spread, ADAGA.speed, ADAGA.damage, ADAGA.range / ADAGA.speed + 0.05);
+      }
       fx(world, p, "lancar", "basic", a);
       return true;
     },
@@ -147,16 +186,117 @@ const ABILITIES: Record<HeroClass, Record<AbilityKey, (world: World, p: Player) 
       return true;
     },
     e(world, p) {
-      for (let i = 0; i < LEQUE.count; i++) {
-        projectile(world, p, "adaga", (i / LEQUE.count) * Math.PI * 2, ADAGA.speed, LEQUE.damage, 0.5);
+      for (let i = 0; i < LEQUE_ADAGAS.count; i++) {
+        projectile(world, p, "adaga", (i / LEQUE_ADAGAS.count) * Math.PI * 2, ADAGA.speed, LEQUE_ADAGAS.damage, LEQUE_ADAGAS.life);
       }
       fx(world, p, "lancar", "e", aimOf(p));
       return true;
     },
   },
+
+  arqueiro: {
+    basic(world, p) {
+      const [t] = nearestEnemies(world, p.x, p.y, FLECHA.range, 1);
+      if (!t) return false;
+      const a = Math.atan2(t.y - p.y, t.x - p.x);
+      // míticos: Quarta Flecha explode; Olho do Caçador atravessa
+      p.shots = (p.shots ?? 0) + 1;
+      const boom = p.shots % 4 === 0 && hasPassive(p, "explosiva");
+      const pierce = !boom && hasPassive(p, "cacador") ? [] : undefined;
+      const life = FLECHA.range / FLECHA.speed + 0.05;
+      projectile(world, p, boom ? "fogo" : "flecha", a, FLECHA.speed, boom ? FLECHA.damage * 2 : FLECHA.damage, life, boom ? 95 : 0, pierce);
+      fx(world, p, "lancar", "basic", a);
+      return true;
+    },
+    q(world, p) {
+      const a = aimOf(p);
+      projectile(world, p, "flecha", a, PERFURANTE.speed, PERFURANTE.damage, PERFURANTE.life, 0, []);
+      fx(world, p, "lancar", "q", a);
+      return true;
+    },
+    e(world, p) {
+      const a = aimOf(p);
+      for (let i = 0; i < LEQUE.count; i++) {
+        projectile(world, p, "flecha", a + (i / (LEQUE.count - 1) - 0.5) * LEQUE.spread, LEQUE.speed, LEQUE.damage, LEQUE.life);
+      }
+      fx(world, p, "lancar", "e", a);
+      return true;
+    },
+  },
 };
 
-const haste = (p: Player, base: number) => (base * 100) / (100 + p.stats.haste);
+// ---------- super (R) ----------
+
+const around = (p: { x: number; y: number }, radius: number) => {
+  const a = Math.random() * Math.PI * 2;
+  const d = Math.sqrt(Math.random()) * radius;
+  return { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
+};
+
+const ULT_HIT: Record<HeroClass, (world: World, p: Player) => void> = {
+  guerreiro(world, p) {
+    const radius = ULTS.guerreiro.radius;
+    for (const e of enemiesInRange(world, p.x, p.y, radius)) {
+      dealDamage(p, e, TERREMOTO.damage);
+      push(e, p.x, p.y, TERREMOTO.push);
+    }
+    world.fx.push({ kind: "impacto", x: Math.round(p.x), y: Math.round(p.y), radius });
+    fx(world, p, "giro", "e", aimOf(p), radius);
+  },
+  ladino(world, p) {
+    // rajadas em todas as direções, girando um pouco a cada vez
+    const turn = (p.ultT / ULTS.ladino.every) * CHUVA_ADAGAS.turn;
+    for (let i = 0; i < CHUVA_ADAGAS.count; i++) {
+      const a = turn + (i / CHUVA_ADAGAS.count) * Math.PI * 2;
+      projectile(world, p, "adaga", a, ADAGA.speed, CHUVA_ADAGAS.damage, ADAGA.range / ADAGA.speed + 0.05);
+    }
+    fx(world, p, "lancar", "basic", turn);
+  },
+  mago(world, p) {
+    // num inimigo qualquer no alcance; se não tiver, num ponto qualquer
+    const list = enemiesInRange(world, p.x, p.y, ULTS.mago.radius);
+    const t = list[Math.floor(Math.random() * list.length)];
+    const at = t ? around(t, 15) : around(p, ULTS.mago.radius);
+    for (const e of enemiesInRange(world, at.x, at.y, METEORO.radius)) dealDamage(p, e, METEORO.damage);
+    world.fx.push({ kind: "meteoro", x: Math.round(at.x), y: Math.round(at.y), radius: METEORO.radius });
+  },
+  arqueiro(world, p) {
+    // dentro da área: em cima de um inimigo; se não tiver nenhum, num ponto qualquer
+    const center = p.ultAim ?? p;
+    const list = enemiesInRange(world, center.x, center.y, ULTS.arqueiro.radius);
+    const t = list[Math.floor(Math.random() * list.length)];
+    const at = t ? around(t, 20) : around(center, ULTS.arqueiro.radius);
+    for (const e of enemiesInRange(world, at.x, at.y, CHUVA.radius)) dealDamage(p, e, CHUVA.damage);
+    world.fx.push({ kind: "flechas", x: Math.round(at.x), y: Math.round(at.y), radius: CHUVA.radius });
+  },
+};
+
+export function updateUlt(world: World, p: Player, dt: number) {
+  const cls = heroClass(p.hero);
+  const ult = ULTS[cls];
+  if (p.input.ult && !p.ultHeld && p.ult >= ULT_MAX && p.ultT <= 0) {
+    p.ult = 0;
+    p.ultT = ult.time;
+    p.ultTick = 0;
+    p.invulnT = ult.invuln;
+    p.ultAim = cls === "arqueiro" ? aimPoint(world, p, CHUVA.cast, CHUVA.reach) : undefined;
+    const center = p.ultAim ?? p;
+    world.fx.push({ kind: "ult", x: Math.round(center.x), y: Math.round(center.y), radius: ult.radius });
+  }
+  p.ultHeld = p.input.ult;
+  if (p.ultT <= 0) return;
+
+  p.ultT -= dt;
+  p.ultTick -= dt;
+  while (p.ultTick <= 0) {
+    p.ultTick += ult.every;
+    ULT_HIT[cls](world, p);
+  }
+}
+
+const ECHO = { chance: 0.3, cooldown: 0.5 };
+
+const haste = (p: Player, base: number) =>(base * 100) / (100 + p.stats.haste);
 
 export function updateHeroes(world: World, dt: number) {
   for (const p of world.players.values()) {
@@ -172,8 +312,16 @@ export function updateHeroes(world: World, dt: number) {
     // Q e E: toque (guardado em qPress) ou segurando (usa de novo assim que recarregar)
     p.qCd -= dt;
     p.eCd -= dt;
-    if ((p.qPress || p.input.q) && p.qCd <= 0 && ab.q(world, p)) p.qCd = p.qMax = haste(p, kit.q.cooldown);
-    if ((p.ePress || p.input.e) && p.eCd <= 0 && ab.e(world, p)) p.eCd = p.eMax = haste(p, kit.e.cooldown);
+    // Eco Arcano (mítico): às vezes a habilidade fica pronta quase na hora
+    const echo = () => hasPassive(p, "eco") && Math.random() < ECHO.chance;
+    if ((p.qPress || p.input.q) && p.qCd <= 0 && ab.q(world, p)) {
+      p.qMax = haste(p, kit.q.cooldown);
+      p.qCd = echo() ? ECHO.cooldown : p.qMax;
+    }
+    if ((p.ePress || p.input.e) && p.eCd <= 0 && ab.e(world, p)) {
+      p.eMax = haste(p, kit.e.cooldown);
+      p.eCd = echo() ? ECHO.cooldown : p.eMax;
+    }
     p.qPress = p.ePress = false;
     p.qHeld = !!p.input.q;
     p.eHeld = !!p.input.e;

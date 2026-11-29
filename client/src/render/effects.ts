@@ -231,6 +231,31 @@ export class Effects {
     });
   }
 
+  // super do arqueiro: um punhado de flechas caindo numa área
+  arrowRain(pos: THREE.Vector3, radius: number) {
+    if (this.fading.length > 80) return;
+    const group = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true });
+    for (let i = 0; i < 6; i++) {
+      const arrow = new THREE.Mesh(box, mat);
+      arrow.scale.set(0.07, 1.3, 0.07);
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * radius;
+      arrow.position.set(Math.cos(a) * d, Math.random() * 1.5, Math.sin(a) * d);
+      group.add(arrow);
+    }
+    group.position.set(pos.x, 12, pos.z);
+    this.scene.add(group);
+    this.fading.push({
+      obj: group,
+      mat,
+      life: 0.28,
+      max: 0.28,
+      step: (p) => (group.position.y = 12 - 11.4 * Math.min(1, p)),
+      onEnd: () => this.ring(pos, 0xffe0a0, radius, 0.25),
+    });
+  }
+
   // círculo vermelho avisando onde o chefe vai bater
   // aviso de investida: faixa vermelha no chão na direção (angle) que o monstro vai correr
   lineWarning(pos: THREE.Vector3, angle: number, length: number, width: number, delay: number) {

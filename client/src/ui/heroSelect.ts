@@ -1,7 +1,14 @@
 // Dono: C — Fuzy (menus)
-// Tela inicial: carrega os modelos e deixa escolher o herói. Resolve com o herói escolhido.
+// Tela inicial: carrega os modelos, pede nome e senha e deixa escolher o herói.
 import "./heroSelect.css";
-import { CLASS_INFO, DEFAULT_HERO, HEROES, HERO_KITS, isHeroId, type HeroId } from "../../../shared/src/protocol";
+import { CLASS_INFO, DEFAULT_HERO, HEROES, HERO_KITS, PASSWORD_MAX, PASSWORD_MIN, ULT_INFO, isHeroId, type HeroId } from "../../../shared/src/protocol";
+import { getPlayerName } from "../net";
+
+export interface Login {
+  hero: HeroId;
+  name: string;
+  password: string; // fica só na memória, para reconectar sozinho; nunca é salva no navegador
+}
 
 function savedHero(): HeroId {
   const fromUrl = new URLSearchParams(location.search).get("heroi");
@@ -16,19 +23,25 @@ function savedHero(): HeroId {
 }
 
 export function showHeroSelect(parent: HTMLElement, loading: Promise<void>, onProgress: (cb: (done: number, total: number) => void) => void) {
-  return new Promise<HeroId>((resolve) => {
+  return new Promise<Login>((resolve) => {
     let hero = savedHero();
     const el = document.createElement("div");
     el.className = "hero-select";
     el.innerHTML = `
       <div class="hs-box">
         <h1>HORDAS ONLINE</h1>
-        <p class="hs-sub">Escolha seu herói</p>
+        <p class="hs-sub">Entre e escolha seu herói</p>
+        <div class="hs-login">
+          <label>Nome<input class="hs-name" type="text" maxlength="16" autocomplete="username"></label>
+          <label>Senha<input class="hs-pass" type="password" maxlength="${PASSWORD_MAX}" autocomplete="current-password"></label>
+        </div>
+        <p class="hs-help">Nome novo cria a conta. Use uma senha só do jogo.</p>
+        <p class="hs-error" role="alert"></p>
         <div class="hs-grid">
           ${HEROES.map(
             (h) => `<button type="button" class="hs-card" data-hero="${h.id}">
-              <span class="hs-icon">${h.icon}</span><b>${h.name}</b><em>${CLASS_INFO[h.cls].name}</em><small>${h.desc}</small>
-              <span class="hs-kit" title="Básico automático · Q · E">${HERO_KITS[h.cls].basic.icon} ${HERO_KITS[h.cls].q.icon} ${HERO_KITS[h.cls].e.icon}</span></button>`,
+              <span class="hs-icon">${h.icon}</span><b>${h.name}</b><em>${CLASS_INFO[h.cls].name} · ${CLASS_INFO[h.cls].range}</em><small>${h.desc}</small>
+              <span class="hs-kit" title="Básico automático · Q · E · R">${HERO_KITS[h.cls].basic.icon} ${HERO_KITS[h.cls].q.icon} ${HERO_KITS[h.cls].e.icon} ${ULT_INFO[h.cls].icon}</span></button>`,
           ).join("")}
         </div>
         <div class="hs-load"><div class="hs-load-fill"></div><span class="hs-load-text">Carregando modelos...</span></div>
@@ -58,18 +71,33 @@ export function showHeroSelect(parent: HTMLElement, loading: Promise<void>, onPr
       fill.style.width = "100%";
       text.textContent = "Pronto!";
       play.disabled = false;
-      play.focus();
+      const empty = [...el.querySelectorAll<HTMLInputElement>(".hs-login input")].find((i) => !i.value);
+      (empty ?? play).focus();
     });
+
+    const nameInput = el.querySelector<HTMLInputElement>(".hs-name")!;
+    const passInput = el.querySelector<HTMLInputElement>(".hs-pass")!;
+    const error = el.querySelector<HTMLElement>(".hs-error")!;
+    const remembered = getPlayerName();
+    nameInput.value = /^Jogador\d+$/.test(remembered) ? "" : remembered;
 
     const start = () => {
       if (play.disabled) return;
+      const name = nameInput.value.trim();
+      const password = passInput.value;
+      if (!name || password.length < PASSWORD_MIN) {
+        error.textContent = !name ? "Digite um nome." : `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`;
+        (name ? passInput : nameInput).focus();
+        return;
+      }
       try {
         localStorage.setItem("heroi", hero);
+        localStorage.setItem("nome", name);
       } catch {
         // tudo bem, só não lembra
       }
       el.remove();
-      resolve(hero);
+      resolve({ hero, name, password });
     };
     play.addEventListener("click", start);
     el.addEventListener("keydown", (e) => {

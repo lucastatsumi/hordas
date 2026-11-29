@@ -28,6 +28,44 @@
   font-size: 20px;
   opacity: 0.85;
 }
+.hs-login {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.hs-login label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 18px;
+}
+.hs-login input {
+  width: min(260px, 80vw);
+  padding: 10px 12px;
+  font-size: 18px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.4);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 10px;
+}
+.hs-login input:focus {
+  border-color: #ffe066;
+  outline: none;
+}
+.hs-help {
+  margin: 8px 0 0;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  opacity: 0.75;
+}
+.hs-error {
+  min-height: 22px;
+  margin: 4px 0 8px;
+  color: #ff8080;
+  font-size: 17px;
+}
 .hs-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

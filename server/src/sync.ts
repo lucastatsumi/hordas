@@ -89,7 +89,7 @@ export class TickPayload {
     const players = this.snap.players
       .map((p) => (p.id === viewerId ? this.playersFull.get(p.id) : this.playersLite.get(p.id)))
       .join(",");
-    const notices = this.snap.notices.filter((n: Notice) => n.playerId === viewerId || n.playerId === "*" || n.rarity === "lendario");
+    const notices = this.snap.notices.filter((n: Notice) => n.playerId === viewerId || n.playerId === "*" || n.rarity === "lendario" || n.rarity === "mitico");
 
     const parts: string[] = [];
     for (const k of KEYS) {
