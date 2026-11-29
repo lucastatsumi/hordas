@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { heroClass, type AbilityKey, type HeroClass, type HeroId } from "../../../shared/src/protocol";
 import { findClip, instantiate } from "./assets";
+import { addEnemyDetails } from "./mobDetails";
 import { S } from "./stage";
 import type { Model, PlayerModel } from "./models";
 import { addEliteAura, blobShadow, createLabel } from "./models";
@@ -240,6 +241,7 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
   if (!info) return null;
   const inst = instantiate(M + info.file);
   if (!inst) return null;
+  const detailSkin = addEnemyDetails(type, inst);
   const r = radiusPx * S * 1.2;
   const body = fit(inst, r * info.size, "size");
   const lift = (info.fly ?? 0) * r;
@@ -277,6 +279,7 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
       return Math.min(1.1, anim.deathDuration || 0.4);
     },
     dispose() {
+      detailSkin?.dispose();
       for (const m of inst.materials) m.dispose();
     },
   };

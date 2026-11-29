@@ -13,7 +13,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 - [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
-  - **Item 31, arte dos modelos** — @Fuzy / Codex — branch: lucastatsumi/inventario-arte-mobs. Os 25 GLBs receberam paletas e acabamentos inspirados nas quatro pranchas de conceito. As malhas, rigs e animações existentes foram preservados, e o flash de combate restaura o emissivo dos materiais ao terminar.
+  - **Item 31, arte dos modelos** — @Fuzy / Codex — branch: lucastatsumi/inventario-arte-mobs. Os 25 mobs receberam novos volumes inspirados nas pranchas, animados pelos ossos dos GLBs com um draw adicional por modelo. Elites ganharam marcas douradas segmentadas no chão para distingui-los dos avisos de ataque. A escala e os pontos de apoio continuam definidos pelos GLBs originais.
 - [ ] Ataques do mouse (esquerdo rápido / direito forte, sempre saem, com buffer) + inventário com o dobro de slots — @Fuzy (master) / Claude — branch: feat/ataques-mouse
 - [ ] Visual das habilidades e ataques (Guerreiro e Mago: rastro, faíscas, projéteis, explosões, golpe leve/forte) — @Fuzy (master) / Claude — branch: feat/fx-habilidades
 - [ ] Dash: animação (investida + rastro + poeira), nerf do dash base e itens de dash por nível (distância, recarga, cargas, dash que causa dano) — @Fuzy (master) / Claude — branch: feat/dash

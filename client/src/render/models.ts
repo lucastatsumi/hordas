@@ -45,6 +45,21 @@ function makeWingGeometry() {
   return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2);
 }
 
+// Quatro marcas douradas apontam para o elite sem reproduzir o círculo de ataque.
+function makeEliteMarkGeometry() {
+  const chevrons = Array.from({ length: 4 }, (_, i) => {
+    const angle = i * Math.PI / 2;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const points = [
+      [-0.24, 1.14], [0, 0.93], [0.24, 1.14],
+      [0.24, 1.29], [0, 1.08], [-0.24, 1.29],
+    ].map(([x, y]) => new THREE.Vector2(x * cos - y * sin, x * sin + y * cos));
+    return new THREE.Shape(points);
+  });
+  return new THREE.ShapeGeometry(chevrons).rotateX(-Math.PI / 2);
+}
+
 const geo = {
   sphere: new THREE.SphereGeometry(1, 20, 14),
   lowSphere: new THREE.IcosahedronGeometry(1, 1),
@@ -58,6 +73,7 @@ const geo = {
   octa: new THREE.OctahedronGeometry(1, 0),
   blob: new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2),
   ring: new THREE.RingGeometry(0.85, 1.05, 32).rotateX(-Math.PI / 2),
+  eliteMark: makeEliteMarkGeometry(),
   wing: makeWingGeometry(),
   box: new THREE.BoxGeometry(1, 1, 1),
   beam: new THREE.CylinderGeometry(1, 1, 1, 12, 1, true),
@@ -323,19 +339,19 @@ export function createEnemyModel(type: string, radiusPx: number, elite = false, 
   return model;
 }
 
-// elite: aura dourada + anel no chão
+// Elite: aura baixa e marcas douradas no chão.
 export function addEliteAura(model: Model, r: number) {
-  const glow = glowSprite(0xffd54f, r * 4.5);
-  glow.position.y = r;
-  const ring = new THREE.Mesh(geo.ring, mats.eliteRing);
+  const glow = glowSprite(0xffd54f, r * 2.7);
+  glow.position.y = r * 0.38;
+  const ring = new THREE.Mesh(geo.eliteMark, mats.eliteRing);
   ring.scale.setScalar(r * 1.2);
   ring.position.y = 0.04;
   model.root.add(glow, ring);
   const base = model.animate;
   model.animate = (t, dt, speed) => {
     base(t, dt, speed);
-    ring.rotation.y = t * 2;
-    glow.scale.setScalar(r * (4.2 + Math.sin(t * 5) * 0.4));
+    ring.rotation.y = t * 0.6;
+    glow.scale.setScalar(r * (2.7 + Math.sin(t * 4) * 0.23));
   };
 }
 
