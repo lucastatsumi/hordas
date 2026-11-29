@@ -2,9 +2,9 @@
 import { CLASS_SPELLS, MAX_SPELL_LEVEL, RARITY_INFO, formatBonuses, heroClass, spellInfo, type ItemState, type Rarity } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
 import { canCarry, pickupItem, rollItem } from "./items";
-import { makeMythic } from "./mythics";
+import { hasPassive, makeMythic } from "./mythics";
 import { spawnEnemy } from "./enemies";
-import { addUltCharge } from "./players";
+import { addUltCharge, startRush } from "./players";
 import { completePhase, phaseDifficulty } from "./phases";
 import type { Enemy, Player, World } from "./types";
 
@@ -29,9 +29,10 @@ const GOLD_RANGE = 700; // px: só ganha quem está perto da luta (parado no aca
 // cada jogador vivo e perto recebe o valor inteiro (é coop: não precisa disputar)
 function rewardGold(world: World, e: Enemy) {
   const mult = e.boss ? GOLD_BOSS_MULT : e.elite ? GOLD_ELITE_MULT : 1;
-  const amount = Math.round(e.xpValue * mult * phaseDifficulty(world.phase).gold);
+  const value = e.xpValue * mult * phaseDifficulty(world.phase).gold;
   for (const p of alivePlayers(world)) {
     if (Math.hypot(p.x - e.x, p.y - e.y) > GOLD_RANGE) continue;
+    const amount = Math.round(value * (hasPassive(p, "ladrao") ? 1.5 : 1)); // Bolsa do Ladrão (mítico)
     p.gold += amount;
     world.fx.push({ kind: "ouro", x: Math.round(e.x), y: Math.round(e.y), owner: p.id, amount });
     if (e.boss) world.notices.push({ playerId: p.id, text: `🪙 +${amount} de ouro pelo chefe!` });
@@ -75,7 +76,21 @@ function giveLoot(world: World, p: Player, item: ItemState, from: "chefe" | "eli
   world.notices.push({ playerId: p.id, rarity: item.rarity, text: `🎒 Mochila cheia! ${item.name} ficou no chão: libere espaço e pegue.` });
 }
 
+// passivas míticas de quem deu o último golpe
+function onKill(world: World, e: Enemy) {
+  const p = e.killer ? world.players.get(e.killer) : undefined;
+  if (!p?.alive) return;
+  if (hasPassive(p, "campeao")) p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.maxHp * 0.04);
+  if (hasPassive(p, "batedor")) p.dashCd = 0;
+  if (hasPassive(p, "lobo")) {
+    p.qCd -= 1;
+    p.eCd -= 1;
+  }
+  if (hasPassive(p, "vulto")) startRush(p);
+}
+
 export function onEnemyKilled(world: World, e: Enemy) {
+  onKill(world, e);
   // todos os jogadores carregam a super magia (é coop!)
   for (const p of world.players.values()) if (p.alive) addUltCharge(p, e.boss ? 60 : e.elite ? 6 : ULT_PER_KILL);
   rewardGold(world, e);
@@ -89,7 +104,7 @@ export function onEnemyKilled(world: World, e: Enemy) {
     for (const p of fighters) {
       for (const rarity of BOSS_LOOT) giveLoot(world, p, rollForClass(world, p, rarity), "chefe");
       if (Math.random() < MYTHIC_CHANCE) {
-        const item = makeMythic(heroClass(p.hero));
+        const item = makeMythic(heroClass(p.hero), p.level);
         giveLoot(world, p, item, "chefe");
         world.notices.push({ playerId: "*", rarity: "mitico", text: `🌟 ${p.name} ganhou um item MÍTICO: ${item.name}!` });
       }

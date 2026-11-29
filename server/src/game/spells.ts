@@ -25,13 +25,37 @@ const LIFESTEAL = { share: 0.06, max: 5 }; // Sede de Sangue: parte do dano, com
 const FROST_TIME = 1.2; // Inverno Eterno
 const POISON = { time: 3, every: 0.5, share: 0.15 }; // Presa Venenosa: dano por pulso, em parte do golpe
 
+const COMBUSTION = { chance: 0.15, share: 0.5, radius: 90 };
+
+// quanto as passivas míticas multiplicam o dano neste golpe
+function mythicBonus(p: Player, e: Enemy) {
+  let bonus = 1;
+  const health = e.hp / e.maxHp;
+  if (hasPassive(p, "carrasco") && health < 0.3) bonus *= 1.6;
+  if (hasPassive(p, "emboscada") && health >= 0.999) bonus *= 1.5;
+  if (hasPassive(p, "colosso") && (e.elite || e.boss)) bonus *= 1.35;
+  if (hasPassive(p, "furia")) bonus *= 1 + 0.5 * Math.max(0, 1 - p.hp / p.stats.maxHp);
+  if (hasPassive(p, "eter") && !p.vx && !p.vy) bonus *= 1.3;
+  if (hasPassive(p, "vazio") && e.slowTimer > 0) bonus *= 1.35;
+  // cresce de 100 px (nada) até 450 px (+50%)
+  if (hasPassive(p, "falcao")) bonus *= 1 + 0.5 * Math.min(1, Math.max(0, (Math.hypot(e.x - p.x, e.y - p.y) - 100) / 350));
+  if (hasPassive(p, "certeiro")) {
+    p.hits = (p.hits ?? 0) + 1;
+    if (p.hits % 5 === 0) bonus *= 2;
+  }
+  return bonus;
+}
+
 export function dealDamage(p: Player | undefined, e: Enemy, base: number) {
   const power = p ? p.stats.power / 100 : 1;
   const crit = p ? Math.random() * 100 < p.stats.crit : false;
-  const amount = base * power * (crit ? 2 : 1);
+  const critical = p && hasPassive(p, "assassino") ? 3 : 2;
+  const amount = base * power * (crit ? critical : 1) * (p ? mythicBonus(p, e) : 1);
   const dealt = Math.min(amount, Math.max(0, e.hp));
   e.hp -= amount;
   if (!p) return;
+  e.killer = p.id;
+  if (hasPassive(p, "combustao") && Math.random() < COMBUSTION.chance) e.blast = amount * COMBUSTION.share;
   if (hasPassive(p, "sede") && p.alive) p.hp = Math.min(p.stats.maxHp, p.hp + Math.min(LIFESTEAL.max, dealt * LIFESTEAL.share));
   if (hasPassive(p, "inverno")) e.slowTimer = Math.max(e.slowTimer, FROST_TIME);
   if (hasPassive(p, "veneno")) {
@@ -41,6 +65,22 @@ export function dealDamage(p: Player | undefined, e: Enemy, base: number) {
       next: e.poison?.next ?? POISON.every,
       damage: Math.max(e.poison?.damage ?? 0, amount * POISON.share),
     };
+  }
+}
+
+// explosões da Combustão: ferem em volta, sem disparar outra explosão
+function updateBlasts(world: World) {
+  for (const e of world.enemies) {
+    const damage = e.blast;
+    if (!damage) continue;
+    e.blast = undefined;
+    for (const other of world.enemies) {
+      if (other !== e && (other.x - e.x) ** 2 + (other.y - e.y) ** 2 < COMBUSTION.radius ** 2) {
+        other.hp -= damage;
+        other.killer = e.killer;
+      }
+    }
+    world.fx.push({ kind: "explosao", x: Math.round(e.x), y: Math.round(e.y), radius: COMBUSTION.radius });
   }
 }
 
@@ -219,5 +259,6 @@ export function updateProjectiles(world: World, dt: number) {
     return true;
   });
 
+  updateBlasts(world); // antes de tirar os mortos: quem morreu no golpe também explode
   removeDeadEnemies(world, (e) => onEnemyKilled(world, e));
 }

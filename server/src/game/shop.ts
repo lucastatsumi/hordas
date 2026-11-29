@@ -9,6 +9,8 @@ import {
   equipLock,
   tiersUnlocked,
   sellPrice,
+  heroClass,
+  MATERIAL_TIERS,
   type HeroClass,
   type ItemState,
 } from "../../../shared/src/protocol";
@@ -33,7 +35,15 @@ const topLevel = (world: World) => Math.max(1, ...[...world.players.values()].ma
 // os materiais da loja acompanham o maior nível de quem está jogando
 export function makeStock(world: World) {
   world.shopLevel = topLevel(world);
-  return [...STOCK.map((cls) => stockItem(world, cls)), ...MYTHICS.map((m) => buildMythic(m.passive))];
+  // os míticos ficam todos guardados (cada um nos 5 materiais); cada jogador vê os dele (shopFor)
+  const mythics = MYTHICS.flatMap((m) => MATERIAL_TIERS.map((_, tier) => buildMythic(m.passive, tier)));
+  return [...STOCK.map((cls) => stockItem(world, cls)), ...mythics];
+}
+
+// o que um jogador vê: a mercadoria comum e os míticos da classe dele, no material que o nível libera
+export function shopFor(world: World, p: Player): ItemState[] {
+  const level = MATERIAL_TIERS[tiersUnlocked(p.level) - 1].level;
+  return world.shop.filter((it) => it.rarity !== "mitico" || (it.cls === heroClass(p.hero) && it.level === level));
 }
 
 // alguém liberou um material novo: a loja renova a mercadoria
@@ -56,7 +66,8 @@ export function buyItem(world: World, p: Player, itemId: number): string {
   if (p.bag.length >= BAG_SIZE) return "🎒 Mochila cheia!";
   p.gold -= price;
   p.bag.push(item); // vai para a mochila: equipar é com o jogador
-  world.shop[index] = item.passive ? buildMythic(item.passive) : stockItem(world, item.cls); // repõe a prateleira
+  // repõe a prateleira
+  world.shop[index] = item.passive ? buildMythic(item.passive, tiersUnlocked(item.level ?? 1) - 1) : stockItem(world, item.cls);
   return `🛒 Comprou ${item.name} por 🪙 ${price}`;
 }
 

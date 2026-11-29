@@ -30,6 +30,7 @@ const RESPAWN_TIME = 6; // RPG: quem cai renasce no acampamento (não perde nada
 const DODGE_CHANCE = 0.25;
 const WARD_COOLDOWN = 12;
 const TITAN = { wait: 4, perSecond: 0.03 };
+const RUSH = { share: 0.3, time: 3 };
 
 export function spawnPosition() {
   const x = WORLD.width / 2;
@@ -136,7 +137,24 @@ export function startDash(p: Player, dirX: number, dirY: number, time: number, i
 
 export function addUltCharge(p: Player, amount: number) {
   if (p.ultT > 0) return; // não carrega enquanto está ativa
-  p.ult = Math.min(ULT_MAX, p.ult + amount);
+  p.ult = Math.min(ULT_MAX, p.ult + amount * (hasPassive(p, "arquimago") ? 1.5 : 1));
+}
+
+// Passo do Vulto (mítico): corre mais por um tempo. A velocidade somada é guardada para tirar igualzinho
+export function startRush(p: Player) {
+  if (!p.rushSpeed) {
+    p.rushSpeed = Math.round(p.stats.moveSpeed * RUSH.share);
+    p.stats.moveSpeed += p.rushSpeed;
+  }
+  p.rush = RUSH.time;
+}
+
+function updateRush(p: Player, dt: number) {
+  if (!p.rushSpeed) return;
+  p.rush = (p.rush ?? 0) - dt;
+  if (p.rush > 0) return;
+  p.stats.moveSpeed -= p.rushSpeed;
+  p.rushSpeed = undefined;
 }
 
 export function updatePlayers(world: World, dt: number) {
@@ -152,6 +170,7 @@ export function updatePlayers(world: World, dt: number) {
       continue;
     }
     p.invulnT -= dt;
+    updateRush(p, dt);
 
     // direção (WASD relativo à câmera: gira pelo yaw; yaw 0 = W para cima no mapa)
     const ix = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);

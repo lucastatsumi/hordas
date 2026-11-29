@@ -27,7 +27,12 @@ export type PassiveId =
   | "inverno" | "eco" // mago
   | "veneno" | "tripla" // ladino
   | "cacador" | "explosiva" // arqueiro
-  | "titan" | "escudo" | "esquiva" | "vento"; // armaduras (guerreiro, mago, ladino, arqueiro)
+  | "titan" | "escudo" | "esquiva" | "vento" // armaduras (guerreiro, mago, ladino, arqueiro)
+  // cabeça, luvas, botas, amuleto e anel de cada classe
+  | "carrasco" | "colosso" | "grevas" | "campeao" | "furia"
+  | "arquimago" | "combustao" | "eter" | "vazio" | "tempo"
+  | "assassino" | "ligeiros" | "vulto" | "ladrao" | "emboscada"
+  | "falcao" | "certeiro" | "batedor" | "lobo" | "mira";
 
 export const PASSIVES: Record<PassiveId, { name: string; desc: string }> = {
   sede: { name: "Sede de Sangue", desc: "Parte do dano que você causa volta como vida" },
@@ -42,7 +47,33 @@ export const PASSIVES: Record<PassiveId, { name: string; desc: string }> = {
   escudo: { name: "Escudo Astral", desc: "Bloqueia um golpe inteiro a cada 12 segundos" },
   esquiva: { name: "Passo das Sombras", desc: "25% de chance de não tomar dano" },
   vento: { name: "Passo do Vento", desc: "O dash recarrega na metade do tempo" },
+  // guerreiro
+  carrasco: { name: "Sentença do Carrasco", desc: "+60% de dano em quem tem menos de 30% de vida" },
+  colosso: { name: "Quebra-Gigantes", desc: "+35% de dano em elites e chefes" },
+  grevas: { name: "Avanço Implacável", desc: "A Investida (Q) recarrega 40% mais rápido" },
+  campeao: { name: "Coração do Campeão", desc: "Cada monstro que você mata cura 4% da vida" },
+  furia: { name: "Fúria Crescente", desc: "Quanto menos vida, mais dano (até +50%)" },
+  // mago
+  arquimago: { name: "Sabedoria do Arquimago", desc: "A super (R) carrega 50% mais rápido" },
+  combustao: { name: "Combustão", desc: "15% de chance do golpe explodir em área" },
+  eter: { name: "Foco Etéreo", desc: "Parado, você causa +30% de dano" },
+  vazio: { name: "Olhar do Vazio", desc: "+35% de dano em inimigos lentos ou congelados" },
+  tempo: { name: "Dobra do Tempo", desc: "Q e E recarregam 25% mais rápido" },
+  // ladino
+  assassino: { name: "Golpe Mortal", desc: "Acertos críticos causam o triplo de dano" },
+  ligeiros: { name: "Dedos Ligeiros", desc: "O ataque básico é 30% mais rápido" },
+  vulto: { name: "Passo do Vulto", desc: "Ao matar, você corre 30% mais por 3 segundos" },
+  ladrao: { name: "Bolsa do Ladrão", desc: "+50% de ouro dos monstros" },
+  emboscada: { name: "Emboscada", desc: "+50% de dano em quem está com a vida cheia" },
+  // arqueiro
+  falcao: { name: "Olho do Falcão", desc: "Quanto mais longe o alvo, mais dano (até +50%)" },
+  certeiro: { name: "Quinto Tiro", desc: "Cada quinto acerto causa o dobro de dano" },
+  batedor: { name: "Caça ao Rastro", desc: "Ao matar, o dash fica pronto na hora" },
+  lobo: { name: "Instinto do Lobo", desc: "Cada monstro morto adianta Q e E em 1 segundo" },
+  mira: { name: "Mira Tripla", desc: "O Tiro Perfurante (Q) solta 3 flechas" },
 };
+// míticos existem em um degrau para cada material; os mais fortes custam (e vendem por) mais
+export const MYTHIC_PRICE = [0.4, 0.6, 0.8, 1, 1.3];
 
 // ferreiro (NPC) no acampamento: melhora armas e mãos secundárias
 export const BLACKSMITH = { x: 1343, y: 1581 };
@@ -51,7 +82,6 @@ export const UPGRADE_MAX = 10;
 export const UPGRADE_STEP = 0.1; // cada melhoria soma 10% dos atributos originais
 export const canUpgrade = (item: { slot: ItemSlot }) => item.slot === "arma" || item.slot === "secundaria";
 export const itemTitle = (item: { name: string; upgrade?: number }) => (item.upgrade ? `${item.name} +${item.upgrade}` : item.name);
-export const MYTHIC_LEVEL = 10; // nível para equipar um mítico
 
 // ---------- atributos ----------
 
@@ -245,9 +275,14 @@ export const MERCHANT = { x: 1631, y: 1581 };
 export const MERCHANT_RANGE = 110;
 const SELL_PRICE: Record<Rarity, number> = { comum: 10, incomum: 25, raro: 60, epico: 150, lendario: 400, mitico: 1500 };
 // item melhorado no ferreiro vende um pouco mais caro (bem menos do que custou melhorar)
-export const sellPrice = (item: { rarity: Rarity; upgrade?: number }) =>
-  Math.round(SELL_PRICE[item.rarity] * (1 + 0.2 * (item.upgrade ?? 0)));
-export const buyPrice = (item: { rarity: Rarity }) => SELL_PRICE[item.rarity] * 4;
+// mítico: o preço acompanha o degrau do material (míticos antigos, de nível 10, valem o preço cheio)
+const tierPrice = (item: { rarity: Rarity; level?: number }) => {
+  const tier = item.rarity === "mitico" ? MATERIAL_TIERS.findIndex((t) => t.level === item.level) : -1;
+  return tier < 0 ? 1 : MYTHIC_PRICE[tier];
+};
+export const sellPrice = (item: { rarity: Rarity; upgrade?: number; level?: number }) =>
+  Math.round(SELL_PRICE[item.rarity] * tierPrice(item) * (1 + 0.2 * (item.upgrade ?? 0)));
+export const buyPrice = (item: { rarity: Rarity; level?: number }) => Math.round(SELL_PRICE[item.rarity] * tierPrice(item) * 4);
 // ouro para a próxima melhoria: sobe a cada nível e com a raridade
 export const upgradeCost = (item: { rarity: Rarity; upgrade?: number }) =>
   Math.max(25, SELL_PRICE[item.rarity]) * ((item.upgrade ?? 0) + 1);

@@ -212,7 +212,10 @@ const ABILITIES: Record<HeroClass, Record<AbilityKey, (world: World, p: Player) 
     },
     q(world, p) {
       const a = aimOf(p);
-      projectile(world, p, "flecha", a, PERFURANTE.speed, PERFURANTE.damage, PERFURANTE.life, 0, []);
+      // Mira Tripla (mítico): três flechas perfurantes abertas
+      for (const spread of hasPassive(p, "mira") ? [-0.22, 0, 0.22] : [0]) {
+        projectile(world, p, "flecha", a + spread, PERFURANTE.speed, PERFURANTE.damage, PERFURANTE.life, 0, []);
+      }
       fx(world, p, "lancar", "q", a);
       return true;
     },
@@ -426,7 +429,12 @@ export function updateHeroes(world: World, dt: number) {
 
     // ataque básico: automático
     p.basicCd -= dt;
-    if (p.basicCd <= 0) p.basicCd = ab.basic(world, p) ? haste(p, kit.basic.cooldown) : 0.1;
+    const swift = hasPassive(p, "ligeiros") ? 0.7 : 1; // Dedos Ligeiros (mítico)
+    if (p.basicCd <= 0) p.basicCd = ab.basic(world, p) ? haste(p, kit.basic.cooldown) * swift : 0.1;
+    // míticos que encurtam recargas: Dobra do Tempo (Q e E) e Avanço Implacável (Q)
+    const time = hasPassive(p, "tempo") ? 0.75 : 1;
+    const qBase = kit.q.cooldown * time * (hasPassive(p, "grevas") ? 0.6 : 1);
+    const eBase = kit.e.cooldown * time;
 
     // Q e E: toque (guardado em qPress) ou segurando (usa de novo assim que recarregar)
     p.qCd -= dt;
@@ -434,11 +442,11 @@ export function updateHeroes(world: World, dt: number) {
     // Eco Arcano (mítico): às vezes a habilidade fica pronta quase na hora
     const echo = () => hasPassive(p, "eco") && Math.random() < ECHO.chance;
     if ((p.qPress || p.input.q) && p.qCd <= 0 && ab.q(world, p)) {
-      p.qMax = haste(p, kit.q.cooldown);
+      p.qMax = haste(p, qBase);
       p.qCd = echo() ? ECHO.cooldown : p.qMax;
     }
     if ((p.ePress || p.input.e) && p.eCd <= 0 && ab.e(world, p)) {
-      p.eMax = haste(p, kit.e.cooldown);
+      p.eMax = haste(p, eBase);
       p.eCd = echo() ? ECHO.cooldown : p.eMax;
     }
     p.qPress = p.ePress = false;

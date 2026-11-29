@@ -11,7 +11,7 @@ import { updateProjectiles, updateSpells } from "./game/spells";
 import { updatePickups } from "./game/progression";
 import { updateChests } from "./game/chests";
 import { discardItem, equipItem, restoreEquipment, unequipItem } from "./game/items";
-import { buyItem, refreshStock, sellItem, sellItems } from "./game/shop";
+import { buyItem, refreshStock, sellItem, sellItems, shopFor } from "./game/shop";
 import { buyListing, cancelListing, listItem, marketView } from "./game/market";
 import { upgradeItem } from "./game/forge";
 import { captureMap } from "./game/savedMap";
@@ -177,9 +177,10 @@ export class Room {
   // ---------- mercador ----------
 
   shop(id: string, ack: unknown) {
-    if (!this.world.players.has(id) || typeof ack !== "function") return;
+    const p = this.world.players.get(id);
+    if (!p || typeof ack !== "function") return;
     refreshStock(this.world);
-    ack(this.world.shop);
+    ack(shopFor(this.world, p));
   }
 
   buy(id: string, itemId: unknown, ack: unknown) {
