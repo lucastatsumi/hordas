@@ -5,6 +5,8 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
+- [ ] Drops mais raros para chefes de fase — @Fuzy (master) / Codex — branch: lucastatsumi/loot-chefes
+
 - [ ] Sons e música — @Fuzy (master) / Codex — branch: lucastatsumi/audio-completo
 
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
