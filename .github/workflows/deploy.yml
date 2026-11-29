@@ -60,4 +60,9 @@ jobs:
           echo "== o que está na frente (túnel/proxy) =="
           ps -eo comm | grep -E 'cloudflared|ngrok|nginx|caddy|tailscale|frpc|playit|haproxy' | sort -u || echo "nenhum encontrado"
           echo "== /stats do jogo =="
-          for port in 3001 80 8080; do curl -s --max-time 3 "http://127.0.0.1:$port/stats" && echo " (porta $port)" && break; done || true
+          echo "== proxy: WebSocket liberado? (linhas de proxy do nginx e serviços do túnel) =="
+          grep -rhoE "proxy_pass [^;]+|proxy_set_header (Upgrade|Connection)[^;]*|proxy_http_version[^;]*|proxy_buffering[^;]*|proxy_read_timeout[^;]*" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | sort | uniq -c || true
+          grep -hoE "service: *[^ ]+" /etc/cloudflared/*.yml ~/.cloudflared/*.yml 2>/dev/null | sort -u || true
+          echo "== /stats do jogo (espera os jogadores reconectarem) =="
+          sleep 45
+          curl -s --max-time 3 "http://127.0.0.1:3001/stats" || true

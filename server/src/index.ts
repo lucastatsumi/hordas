@@ -39,7 +39,13 @@ const http = createServer((req, res) => {
   // diagnóstico de rede/desempenho (números do último minuto; ver room.ts)
   if (req.url?.split("?", 1)[0] === "/stats") {
     res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
-    res.end(JSON.stringify({ sockets: io.engine.clientsCount, uptimeS: Math.round(process.uptime()), ...room.lastStats }));
+    // transporte de cada conexão: "polling" aqui = proxy/túnel sem WebSocket (bem mais lento)
+    const transports: Record<string, number> = {};
+    for (const s of io.sockets.sockets.values()) {
+      const t = s.conn.transport.name;
+      transports[t] = (transports[t] ?? 0) + 1;
+    }
+    res.end(JSON.stringify({ sockets: io.engine.clientsCount, transports, uptimeS: Math.round(process.uptime()), ...room.lastStats }));
     return;
   }
   if (req.url?.split("?", 1)[0] === "/version.json") {
