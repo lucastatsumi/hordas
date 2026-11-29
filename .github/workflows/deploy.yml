@@ -24,3 +24,18 @@ jobs:
         run: npm run build --prefix /home/lucaspi/hordas-online
       - name: Restart game server
         run: sudo /usr/bin/systemctl restart hordas-online
+      - name: Diagnóstico do Raspberry (rede e desempenho)
+        continue-on-error: true
+        run: |
+          sleep 20
+          echo "== carga / memória / temperatura =="
+          uptime; free -m; (vcgencmd measure_temp 2>/dev/null || cat /sys/class/thermal/thermal_zone0/temp) || true
+          (vcgencmd get_throttled 2>/dev/null) || true
+          echo "== processo do jogo =="
+          ps -o pid,pcpu,pmem,rss,etime,args -C node || true
+          echo "== portas ouvindo =="
+          ss -ltn || true
+          echo "== o que está na frente (túnel/proxy) =="
+          ps -eo comm | grep -E 'cloudflared|ngrok|nginx|caddy|tailscale|frpc|playit|haproxy' | sort -u || echo "nenhum encontrado"
+          echo "== /stats do jogo =="
+          for port in 3001 80 8080; do curl -s --max-time 3 "http://127.0.0.1:$port/stats" && echo " (porta $port)" && break; done || true

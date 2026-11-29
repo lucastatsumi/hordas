@@ -6,7 +6,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 ## Fazendo
 
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
-- [ ] Lag / ping alto do servidor: medir e corrigir (snapshot menor, perto do jogador, interpolação e predição no cliente) — @Fuzy (master) / Claude — branch: feat/lag-rede
 - [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
 - [ ] Corrigir o aviso "Atualizar jogo" (não aparece após deploy; precisa Ctrl+F5) — @Fuzy (master) / Claude — branch: fix/atualizar-jogo
 - [ ] Ataques do mouse (esquerdo rápido / direito forte, sempre saem, com buffer) + inventário com o dobro de slots — @Fuzy (master) / Claude — branch: feat/ataques-mouse
@@ -18,9 +17,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ### A (Herculano) — rede, servidor, jogador
 - [ ] Salas com código: criar/entrar numa sala (ex.: `ABCD`) em vez de uma sala só 🤝
-- [ ] Interpolação de verdade no cliente (buffer de snapshots, ~100 ms de atraso) em `client/src/net.ts`
-- [ ] Predição do movimento do próprio jogador (sem atraso ao andar)
-- [ ] Reduzir tamanho do snapshot (mandar só o que mudou / só o que está perto)
 - [ ] Reconexão: se cair, voltar pro mesmo personagem
 - [ ] Deploy online: servidor (Render/Fly.io/Railway) + cliente (Vercel/Netlify) com `VITE_SERVER_URL`
 - [ ] Dash do jogador (tecla espaço, com recarga) 🤝
@@ -52,6 +48,16 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
+
+- [x] **Lag / ping alto: snapshot em delta, predição e interpolação** — @Fuzy (master) / Claude — branch: feat/lag-rede (fecha 3 tarefas de A: reduzir snapshot, interpolação, predição)
+  - **Medido antes:** snapshot de ~19 KB 20x/s para CADA jogador (~380 KB/s ≈ 3 Mbit/s por jogador; 4 jogadores ≈ 12 Mbit/s de upload do Raspberry). 75% eram os ~150 monstros do mapa inteiro, mandados todo tick mesmo parados/longe. `setInterval` do tick atrasava (~62 ms em vez de 50 no Windows). Movimento do próprio herói esperava ida e volta + tick + suavização.
+  - **Depois (mesmo cenário):** ~1,2 KB por mensagem com 1 jogador, ~2–4 KB com 4–8 (≈25–90 KB/s por jogador antes da compressão; com deflate ~13–25 KB/s).
+  - **Contrato:** `shared/src/wire.ts` (novo) — o evento `snapshot` agora leva um texto JSON `WireSnapshot` (delta por cliente: `u` = novo/mudou, `m` = só andou `[id,x,y]`, `r` = sumiu; `full` = recomeça; `st` = relógio do servidor). O jogo continua recebendo o `Snapshot` de sempre (decodificado em `net.ts`). `latency` devolve o relógio do servidor no ack.
+  - **A (rede):** `server/src/sync.ts` (novo): delta por cliente; monstros/tiros/orbes longe atualizam a cada 3 ticks (>1100 px) ou 10 ticks (>2200 px); outros jogadores sem mochila/equipamento; avisos só os do jogador. `room.ts`: tick com agendador que compensa atraso, pula o snapshot de cliente com fila cheia (em vez de acumular atraso), mede tick/event loop/bytes e loga `[rede]` a cada 30 s; `index.ts`: `GET /stats` com esses números e `perMessageDeflate` (≥1 KB). `world.ts`: vida com 1 casa decimal. `net.ts`: conecta direto por WebSocket (cai para polling se bloquear), `onSnapshot` decodifica, mede atraso real do estado e ritmo dos snapshots.
+  - **C (cliente):** `client/src/interp.ts` (novo): outros desenhados ~110 ms no passado entre snapshots; meu herói anda na hora (predição com a mesma conta de `players.ts`) e é corrigido aos poucos. `game.ts` usa isso no lugar da suavização antiga. `hud/ping.ts`: com `?rede` na URL mostra "estado com X ms de atraso · snapshot a cada Y ms (±Z)"; também no título e no console a cada 10 s.
+  - **Workflow:** passo de diagnóstico no deploy (carga, temperatura, CPU do processo, túnel/proxy, `/stats`), não derruba o deploy.
+  - `bench/tick.ts` (tempo do tick e tamanho, sem rede) e `bench/bots.ts` (N clientes de teste): `npx tsx bench/tick.ts 4`, `npx tsx bench/bots.ts http://localhost:3001 3 15`.
+  - **B (gameplay):** nada muda.
 
 - [x] **Medidor de ping (latência em ms no HUD)** — @Fuzy (master) / Claude — branch: feat/ping
   - **A (rede):** `client/src/net.ts` ganhou `trackLatency(socket)`: a cada 2 s manda o evento `latency` com ack (timeout 5 s) e mede o tempo de ida e volta; guarda a última medida e uma média suavizada. Para ao desconectar (zera para "—") e volta ao reconectar. `server/src/index.ts` responde o `latency` na hora (só chama o ack se for função). Nada de jogo, só diagnóstico.

@@ -38,6 +38,7 @@ export function alivePlayers(world: World): Player[] {
 }
 
 const r = (n: number) => Math.round(n);
+const r1 = (n: number) => Math.round(n * 10) / 10; // vida com 1 casa: menos bytes e menos "mudou" à toa na rede
 
 // Converte o mundo interno no formato enviado pela rede (só o que o cliente precisa)
 export function toSnapshot(world: World): Snapshot {
@@ -53,7 +54,7 @@ export function toSnapshot(world: World): Snapshot {
       x: r(p.x),
       y: r(p.y),
       z: r(p.z),
-      hp: p.hp,
+      hp: r1(p.hp),
       maxHp: p.stats.maxHp,
       level: p.level,
       xp: p.xp,
@@ -76,7 +77,7 @@ export function toSnapshot(world: World): Snapshot {
       type: e.type,
       x: r(e.x),
       y: r(e.y),
-      hp: e.hp,
+      hp: r1(e.hp),
       radius: e.radius,
       slowed: e.slowTimer > 0,
       elite: e.elite,

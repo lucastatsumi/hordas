@@ -291,11 +291,14 @@ export interface ClientToServer {
   discard: (itemId: number) => void; // joga fora um item da mochila
   // medidor de ping (só diagnóstico): o servidor chama `ack` na hora e o cliente mede o tempo de ida e volta.
   // O nome não é "ping" porque ping/pong são do próprio Engine.io.
-  latency: (clientTime: number, ack: () => void) => void;
+  // O ack devolve o relógio do servidor (Date.now()) para o cliente medir a idade dos snapshots.
+  latency: (clientTime: number, ack: (serverTime?: number) => void) => void;
 }
 
 // Eventos que o SERVIDOR manda para o CLIENTE
 export interface ServerToClient {
   welcome: (playerId: string) => void;
-  snapshot: (snapshot: Snapshot) => void;
+  // texto JSON no formato WireSnapshot (shared/src/wire.ts): delta por cliente.
+  // O cliente decodifica em net.ts (`onSnapshot`) e o jogo recebe o `Snapshot` de sempre.
+  snapshot: (data: string) => void;
 }

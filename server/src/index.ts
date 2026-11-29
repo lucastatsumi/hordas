@@ -26,6 +26,12 @@ const TYPES: Record<string, string> = {
 };
 
 const http = createServer((req, res) => {
+  // diagnóstico de rede/desempenho (números do último minuto; ver room.ts)
+  if (req.url?.split("?", 1)[0] === "/stats") {
+    res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ sockets: io.engine.clientsCount, uptimeS: Math.round(process.uptime()), ...room.lastStats }));
+    return;
+  }
   if (req.url?.split("?", 1)[0] === "/version.json") {
     res.setHeader("Cache-Control", "no-store");
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -65,6 +71,8 @@ const http = createServer((req, res) => {
 
 const io = new Server<ClientToServer, ServerToClient>(http, {
   cors: { origin: "*" },
+  // comprime as mensagens de 1 KB ou mais (snapshot completo e deltas com muita coisa perto)
+  perMessageDeflate: { threshold: 1024 },
 });
 
 // Por enquanto existe uma sala só. Salas com código = tarefa no TASKS.md.
@@ -84,7 +92,7 @@ io.on("connection", (socket) => {
   socket.on("discard", (itemId) => room.discard(socket.id, itemId));
   // medidor de ping: responde na hora (o cliente mede o tempo de ida e volta)
   socket.on("latency", (_clientTime, ack) => {
-    if (typeof ack === "function") ack();
+    if (typeof ack === "function") ack(Date.now());
   });
 
   socket.on("disconnect", () => {

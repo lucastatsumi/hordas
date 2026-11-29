@@ -3,6 +3,7 @@ import * as THREE from "three";
 import {
   RARITY_INFO,
   type HeroId,
+  type InputState,
   type DropState,
   type ChestState,
   type EnemyShotState,
@@ -13,7 +14,8 @@ import {
   type ProjectileState,
   type Snapshot,
 } from "../../shared/src/protocol";
-import { connect, getPlayerName, trackLatency } from "./net";
+import { connect, getPlayerName, onSnapshot, trackLatency, type LatencyMeter } from "./net";
+import { INTERP_DELAY_MS, Interp, Predictor } from "./interp";
 import { Keyboard } from "./input";
 import { createStage, H, S, W, type Stage } from "./render/stage";
 import {
@@ -69,6 +71,7 @@ interface Tracked<T, M extends Model = Model> {
   heading: number;
   faceAngle?: number; // virar para o lado do golpe (heróis)
   faceUntil?: number;
+  interp: Interp; // posições recebidas, para desenhar entre dois snapshots (interp.ts)
 }
 
 function allyColor(id: string) {
@@ -94,6 +97,9 @@ export class Game {
   private hud: Hud;
   private minimap: Minimap;
   private ping: PingDisplay;
+  private latency: LatencyMeter;
+  private pred = new Predictor(); // predição do meu herói (interp.ts)
+  private lastButtons: InputState | null = null;
   private keys = new Keyboard();
   private socket = connect();
   private clock = new THREE.Clock();
@@ -145,7 +151,8 @@ export class Game {
     );
     this.minimap = new Minimap(container, (id) => (id === this.myId ? ME_COLOR : allyColor(id)));
     // medidor de ping (net.ts mede, hud/ping.ts mostra embaixo do minimapa)
-    this.ping = new PingDisplay(container, trackLatency(this.socket));
+    this.latency = trackLatency(this.socket);
+    this.ping = new PingDisplay(container, this.latency);
 
     const resize = () => {
       this.pos.setSize(window.innerWidth, window.innerHeight);
@@ -163,7 +170,7 @@ export class Game {
       this.myId = id;
       this.lastInput = "";
     });
-    this.socket.on("snapshot", (s) => this.applySnapshot(s));
+    onSnapshot(this.socket, (s) => this.applySnapshot(s));
 
     r.setAnimationLoop(() => this.frame());
   }
@@ -189,6 +196,8 @@ export class Game {
     }
 
     const me = s.players.find((p) => p.id === this.myId);
+    // predição: compara a posição do servidor com onde eu estava há ~1 ping e corrige a diferença
+    if (me) this.pred.reconcile(performance.now(), me.x, me.y, this.latency.avg ?? 100, me.alive && !me.dashing);
     if (prevMe && me) {
       if (me.hp < prevMe.hp - 0.5) {
         this.hud.hurt();
@@ -343,13 +352,14 @@ export class Game {
         const model = create(it);
         model.root.position.set(it.x * S, 0, it.y * S);
         this.scene.add(model.root);
-        tr = { model, state: it, target: new THREE.Vector3(), heading: 0 };
+        tr = { model, state: it, target: new THREE.Vector3(), heading: 0, interp: new Interp() };
         map.set(it.id, tr);
       } else {
         onUpdate?.(tr, it);
       }
       tr.state = it;
-      tr.target.set(it.x * S, 0, it.y * S);
+      tr.target.set(it.x * S, tr.target.y, it.y * S);
+      tr.interp.push(performance.now(), it.x * S, it.y * S);
     }
     for (const [id, tr] of map) {
       if (seen.has(id)) continue;
@@ -370,22 +380,42 @@ export class Game {
     const t = this.clock.elapsedTime;
     this.sendInput();
 
-    // suaviza o movimento entre snapshots (interpolação melhor = tarefa do Amigo A)
+    // meu herói anda na hora (predição); os outros são desenhados ~110 ms no passado, entre dois snapshots
+    const now = performance.now();
+    const meSnap = this.snapshot?.players.find((p) => p.id === this.myId);
+    this.pred.step(now, dt, this.lastButtons, meSnap?.stats.moveSpeed ?? 0);
+    const renderT = now - INTERP_DELAY_MS;
     const k = 1 - Math.exp(-dt * 14);
     const turn = 1 - Math.exp(-dt * 12);
+    const want = { x: 0, z: 0 };
     const maps = [this.players, this.enemies, this.gems, this.projectiles, this.orbs, this.drops, this.enemyShots] as Map<
       unknown,
       Tracked<unknown>
     >[];
     for (const map of maps) {
-      for (const tr of map.values()) {
+      for (const [id, tr] of map) {
         const pos = tr.model.root.position;
-        const dx = tr.target.x - pos.x;
-        const dz = tr.target.z - pos.z;
-        pos.x += dx * k;
+        let dx: number; // quanto andou neste quadro (velocidade da animação e para onde vira)
+        let dz: number;
+        if (map === this.players && id === this.myId) {
+          if (this.pred.active) {
+            want.x = this.pred.x * S;
+            want.z = this.pred.y * S;
+          } else {
+            // dash/investida/morto: segue o servidor (suavizado), sem atraso de interpolação
+            want.x = pos.x + (tr.target.x - pos.x) * k;
+            want.z = pos.z + (tr.target.z - pos.z) * k;
+          }
+        } else if (!tr.interp.sample(renderT, want)) {
+          want.x = tr.target.x;
+          want.z = tr.target.z;
+        }
+        dx = want.x - pos.x;
+        dz = want.z - pos.z;
+        pos.x = want.x;
+        pos.z = want.z;
         pos.y += (tr.target.y - pos.y) * Math.min(1, k * 1.6);
-        pos.z += dz * k;
-        const speed = Math.hypot(dx, dz) * 14;
+        const speed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
         if (tr.faceUntil !== undefined && tr.faceUntil > t) {
           tr.heading = lerpAngle(tr.heading, tr.faceAngle!, 0.45);
           tr.model.root.rotation.y = tr.heading;
@@ -566,6 +596,7 @@ export class Game {
     const yaw = Math.round(this.camYaw * 60) / 60; // as duas câmeras podem estar giradas
     const aim = Math.round(this.aimAngle() * 50) / 50;
     const buttons = { ...this.keys.state(), yaw };
+    this.lastButtons = buttons; // a predição usa o mesmo input que vai para o servidor
     const key = JSON.stringify(buttons);
     const now = performance.now();
     // botões mudaram = manda já; só a mira mudou = no máximo ~16x por segundo
