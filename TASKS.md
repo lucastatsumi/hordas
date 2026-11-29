@@ -11,6 +11,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 - [ ] Corrigir o aviso "Atualizar jogo" (não aparece após deploy; precisa Ctrl+F5) — @Fuzy (master) / Claude — branch: fix/atualizar-jogo
 - [ ] Ataques do mouse (esquerdo rápido / direito forte, sempre saem, com buffer) + inventário com o dobro de slots — @Fuzy (master) / Claude — branch: feat/ataques-mouse
 - [ ] Visual das habilidades e ataques (Guerreiro e Mago: rastro, faíscas, projéteis, explosões, golpe leve/forte) — @Fuzy (master) / Claude — branch: feat/fx-habilidades
+- [ ] Dash: animação (investida + rastro + poeira), nerf do dash base e itens de dash por nível (distância, recarga, cargas, dash que causa dano) — @Fuzy (master) / Claude — branch: feat/dash
 
 ## A fazer
 
