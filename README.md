@@ -1,6 +1,6 @@
 # Hordas Online
 
-Jogo survivors-like multiplayer no navegador (nome provisório, troquem à vontade).
+RPG de ação cooperativo em 3D, multiplayer online no navegador. O desenvolvimento acontece neste repositório, [`lucastatsumi/hordas`](https://github.com/lucastatsumi/hordas).
 
 ## Rodar
 
@@ -18,36 +18,21 @@ Na mesma rede Wi-Fi, os amigos podem abrir `http://SEU-IP:5173`.
 
 Em produção, a aba consulta `/version.json` ao abrir, ao voltar para a página e a cada 30 segundos enquanto está visível. Quando a hospedagem passa a servir outro build, aparece **Atualizar jogo**. O botão recarrega a aba com os arquivos da versão publicada e sai da partida atual. Abas abertas antes do primeiro deploy com esse recurso precisam ser recarregadas uma vez.
 
-Na fork, a publicação no Raspberry Pi continua a cargo do [workflow da `main`](.github/workflows/deploy.yml). A consulta de versão só lê o identificador do build servido pelo mesmo endereço da página. Se hospedar o cliente separadamente, publique também o `version.json` do build e sirva esse arquivo e o HTML com `Cache-Control: no-store`. O aviso fica desativado no servidor de desenvolvimento do Vite.
+O [workflow da `main`](.github/workflows/deploy-public.yml) envia o commit ao Raspberry Pi por meio da branch `deploy/public-main` na fork privada, onde o runner de produção executa o deploy. A consulta de versão só lê o identificador do build servido pelo mesmo endereço da página. Se hospedar o cliente separadamente, publique também o `version.json` do build e sirva esse arquivo e o HTML com `Cache-Control: no-store`. O aviso fica desativado no servidor de desenvolvimento do Vite.
 
 ## Como os 3 trabalham juntos
 
 Leia `CLAUDE.md` (regras) e `TASKS.md` (quem está fazendo o quê).
 
-### Configuração inicial (uma vez só, uma pessoa)
-
-1. Instale o Git: `winget install Git.Git` (depois feche e abra o terminal)
-2. Na pasta do projeto:
-   ```bash
-   git init
-   git add .
-   git commit -m "Esqueleto do jogo"
-   ```
-3. Crie um repositório no GitHub, conecte e envie:
-   ```bash
-   git remote add origin https://github.com/USUARIO/hordas-online.git
-   git branch -M main
-   git push -u origin main
-   ```
-4. Em Settings → Collaborators, convide os outros dois.
-
-### Os outros dois
+### Clonar o projeto
 
 ```bash
-git clone https://github.com/USUARIO/hordas-online.git
-cd hordas-online
+git clone https://github.com/lucastatsumi/hordas.git
+cd hordas
 npm install
 ```
+
+Em uma cópia usada antes da migração, atualize a origem com `git remote set-url origin https://github.com/lucastatsumi/hordas.git` e rode `git fetch origin --prune`.
 
 ### 3 Claudes por pessoa sem um atrapalhar o outro
 

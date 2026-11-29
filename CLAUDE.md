@@ -8,6 +8,8 @@ São 3 pessoas — **A = Herculano**, **B = Leo**, **C = Fuzy** — cada uma com
 
 ## Antes de escrever qualquer código (OBRIGATÓRIO)
 
+Use `lucastatsumi/hordas` como `origin` para reservas, branches, pushes e PRs.
+
 1. Leia `TASKS.md`.
 2. Pegue **uma** tarefa da seção "A fazer" que seja da área do seu dono (pergunte ao humano quem ele é: A, B ou C, se não souber).
 3. Mova a tarefa para "Fazendo" com `@Dono / ClaudeN — branch: feat/nome-curto`, faça commit **só dessa mudança** e `git push` na `main` antes de começar. Assim os outros 8 Claudes veem que ela está ocupada.

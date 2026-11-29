@@ -73,7 +73,7 @@ Para cada executor que terminou:
 
 Uma tarefa aprovada vai direto para a `main`, **sem PR**. Isso só vale quando o humano é master (**A — Herculano** ou **C — Fuzy**). Se for **B — Leo**, faça `git push -u origin feat/nome-curto` e `gh pr create --base main`, e pare por aí.
 
-**Commit direto na `main` da fork** (`origin` = `lucastatsumi/hordas-online`), **sem PR e sem esperar revisão humana**. A única revisão é a sua, feita logo antes do envio (seção anterior), e você não para para pedir aprovação a ninguém.
+**Commit direto na `main` pública** (`origin` = `lucastatsumi/hordas`), **sem PR e sem esperar revisão humana**. A única revisão é a sua, feita logo antes do envio (seção anterior), e você não para para pedir aprovação a ninguém.
 
 Envie uma tarefa por vez, dentro do worktree dela (se o sandbox bloquear a rede, peça permissão ao humano):
 
@@ -82,7 +82,7 @@ Envie uma tarefa por vez, dentro do worktree dela (se o sandbox bloquear a rede,
 3. No `TASKS.md`, mova a tarefa de "Fazendo" para **"Feito"**, com o que mudou em cada área (A/B/C), e faça um commit `TASKS: <tarefa> feita (revisada pelo coordenador)`.
 4. `git push origin HEAD:main` (só fast-forward: **nunca** use `--force`). Se for recusado porque a `main` andou, volte ao passo 1.
 5. Feche o subagente e limpe: `git worktree remove .worktrees/feat-nome-curto` e `git branch -D feat/nome-curto`.
-6. **Confira o deploy no Raspberry**: o push na `main` dispara o workflow **Deploy to Raspberry Pi**. Acompanhe com `gh run list --workflow deploy.yml --branch main -L 3` e `gh run watch <id> --exit-status`. Se falhar, leia o log (`gh run view <id> --log-failed`), corrija, faça um novo commit direto na `main` (passos 1–4) e repita até ficar **verde**. Se a execução aparecer como `cancelled`, provavelmente veio outro push logo depois: confira a mais recente. Só considere a tarefa entregue com o deploy verde.
+6. **Confira o deploy no Raspberry**. Após o push, acompanhe o encaminhamento com `gh run list -R lucastatsumi/hordas -w deploy-public.yml -b main -L 3`. Depois, confira o deploy do mesmo SHA com `gh run list -R lucastatsumi/hordas-online -w deploy-public.yml -b deploy/public-main -L 3` e `gh run watch <id> -R lucastatsumi/hordas-online --exit-status`. Se falhar, leia o log, corrija na `main` pública e acompanhe a nova execução até o deploy ficar verde.
 
 ## 7. Fechar o lote
 

@@ -4,14 +4,44 @@ on:
   push:
     branches:
       - main
+      - deploy/public-main
   workflow_dispatch:
 
 concurrency:
   group: deploy-raspberry-pi
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
+  forward:
+    if: github.repository == 'lucastatsumi/hordas' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out canonical main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Forward main to the private Raspberry Pi runner
+        env:
+          DEPLOY_KEY: ${{ secrets.RASPBERRY_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_KEY:?Configure RASPBERRY_DEPLOY_SSH_KEY}"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          unset DEPLOY_KEY
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i '$ssh_dir/key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$ssh_dir/known_hosts'"
+          git push git@github.com:lucastatsumi/hordas-online.git HEAD:refs/heads/deploy/public-main
+
   deploy:
+    if: github.repository == 'lucastatsumi/hordas-online' && github.ref == 'refs/heads/deploy/public-main'
     runs-on: [self-hosted, linux, ARM64, hordas-online]
     steps:
       - name: Check out main
