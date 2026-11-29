@@ -18,14 +18,18 @@ import {
   type MarketListing,
   type PlayerState,
 } from "../../../shared/src/protocol";
-import { esc, iconHtml, materialText, passiveHtml } from "./hud";
+import { esc, glowStyle, iconHtml, materialText, passiveHtml } from "./hud";
 
 type Tab = "buy" | "sell" | "market" | "list";
 const MARKET_REFRESH_MS = 3000; // os anúncios dos outros aparecem sozinhos
+// vender estes pede confirmação
+const isValuable = (it: ItemState) => it.rarity === "epico" || it.rarity === "lendario" || it.rarity === "mitico" || !!it.upgrade;
+const total = (items: ItemState[]) => items.reduce((sum, it) => sum + sellPrice(it), 0);
 
 export interface ShopActions {
   buy(id: number): void;
   sell(id: number): void;
+  sellMany(ids: number[]): void;
   market(): void;
   list(id: number, price: number): void;
   marketBuy(listingId: number): void;
@@ -42,7 +46,9 @@ export class Shop {
   private pricing: number | null = null; // item que está recebendo preço para anunciar
   private last = "";
   private timer: ReturnType<typeof setInterval> | undefined;
+  private selected = new Set<number>(); // marcados para vender de uma vez
   open = false;
+  remote = false; // aberta pelo inventário, longe do mercador: só a venda
 
   constructor(
     parent: HTMLElement,
@@ -64,6 +70,13 @@ export class Shop {
         <button type="submit">Publicar</button>
         <button type="button" data-cancel-price>Cancelar</button>
       </form>
+      <div class="shop-bulk" hidden>
+        <button type="button" data-bulk="all">☑ Marcar tudo</button>
+        <button type="button" data-bulk="junk">Marcar comuns e incomuns</button>
+        <button type="button" data-bulk="none">Limpar</button>
+        <button type="button" class="sell" data-bulk="selected"></button>
+        <button type="button" class="cancel" data-bulk="everything"></button>
+      </div>
       <div class="shop-list"></div>`;
     parent.appendChild(this.el);
     this.el.addEventListener("click", (e) => this.click(e));
@@ -84,9 +97,44 @@ export class Shop {
     });
   }
 
+  // botões de venda em quantidade
+  private bulk(action: string) {
+    const bag = this.me?.bag ?? [];
+    if (action === "all" || action === "junk") {
+      this.selected = new Set(bag.filter((it) => action === "all" || it.rarity === "comum" || it.rarity === "incomum").map((it) => it.id));
+      this.confirm = null;
+    } else if (action === "none") {
+      this.selected.clear();
+      this.confirm = null;
+    } else {
+      const items = action === "everything" ? bag : bag.filter((it) => this.selected.has(it.id));
+      if (!items.length) return;
+      // "vender tudo" sempre confirma; os marcados, quando há item valioso no meio
+      const ask = action === "everything" || items.some(isValuable);
+      if (ask && this.confirm !== action) this.confirm = action;
+      else {
+        this.actions.sellMany(items.map((it) => it.id));
+        this.selected.clear();
+        this.confirm = null;
+      }
+    }
+  }
+
+  private toggle(id: number) {
+    if (!this.selected.delete(id)) this.selected.add(id);
+    this.confirm = null;
+    this.render();
+  }
+
   private click(e: Event) {
     const t = (e.target as HTMLElement).closest("button");
-    if (!t || t.type === "submit") return;
+    if (!t) {
+      // clique na linha marca / desmarca o item
+      const row = (e.target as HTMLElement).closest<HTMLElement>("[data-pick]");
+      if (row) this.toggle(Number(row.dataset.pick));
+      return;
+    }
+    if (t.type === "submit") return;
     t.blur(); // senão Espaço (pular) clicaria de novo no botão
     const data = t.dataset;
     if (t.hasAttribute("data-close")) return this.hide();
@@ -96,12 +144,14 @@ export class Shop {
       this.confirm = null;
       this.closePrice();
       if (this.tab === "market" || this.tab === "list") this.actions.market();
+    } else if (data.bulk) {
+      this.bulk(data.bulk);
     } else if (data.buy) {
       this.actions.buy(Number(data.buy));
     } else if (data.sell) {
       const id = Number(data.sell);
-      const rarity = this.me?.bag.find((it) => it.id === id)?.rarity;
-      if ((rarity === "epico" || rarity === "lendario" || rarity === "mitico") && this.confirm !== `venda:${id}`) this.confirm = `venda:${id}`;
+      const item = this.me?.bag.find((it) => it.id === id);
+      if (item && isValuable(item) && this.confirm !== `venda:${id}`) this.confirm = `venda:${id}`;
       else this.actions.sell(id);
     } else if (data.market) {
       // compra de outro jogador pede confirmação: o preço é ele quem escolhe
@@ -137,10 +187,15 @@ export class Shop {
     this.el.querySelector("form")!.hidden = true;
   }
 
-  show() {
+  show(remote = false) {
     this.open = true;
-    this.tab = "buy";
+    this.remote = remote;
+    this.tab = remote ? "sell" : "buy";
+    this.selected.clear();
     this.confirm = null;
+    this.last = "";
+    this.el.querySelector<HTMLElement>(".shop-tabs")!.hidden = remote;
+    this.el.querySelector(".shop-head b")!.textContent = remote ? "💰 VENDER ITENS" : "🛒 MERCADOR";
     this.el.hidden = false;
     if (document.pointerLockElement) document.exitPointerLock(); // solta o mouse para clicar
     clearInterval(this.timer);
@@ -172,11 +227,14 @@ export class Shop {
     if (this.open) this.render();
   }
 
-  private row(it: ItemState, button: string, extra = "") {
+  private row(it: ItemState, button: string, extra = "", pick = false) {
     const r = RARITY_INFO[it.rarity];
     const reason = this.me ? equipLock(this.me.hero, this.me.level, it) : null;
     const lock = reason ? ` · 🔒 ${reason}` : "";
-    return `<div class="shop-row" style="--c:${r.css}"><span class="ico">${iconHtml(it)}</span><span class="info"><b>${esc(itemTitle(it))}</b><small>${r.label} · ${esc(materialText(it))}</small><small>${formatBonuses(it.bonuses)}${lock}${extra}</small>${passiveHtml(it)}</span>${button}</div>`;
+    const on = pick && this.selected.has(it.id);
+    const attrs = pick ? ` data-pick="${it.id}"` : "";
+    const check = pick ? `<span class="check">${on ? "✔" : ""}</span>` : "";
+    return `<div class="shop-row${pick ? " pickable" : ""}${on ? " on" : ""}"${attrs} style="--c:${r.css}">${check}<span class="ico"${glowStyle(it)}>${iconHtml(it)}</span><span class="info"><b>${esc(itemTitle(it))}</b><small>${r.label} · ${esc(materialText(it))}</small><small>${formatBonuses(it.bonuses)}${lock}${extra}</small>${passiveHtml(it)}</span>${button}</div>`;
   }
 
   private rows(me: PlayerState): string[] {
@@ -184,7 +242,7 @@ export class Shop {
     if (this.tab === "sell") {
       return me.bag.map((it) => {
         const label = this.confirm === `venda:${it.id}` ? "Confirmar?" : `Vender 🪙 ${sellPrice(it)}`;
-        return this.row(it, `<button type="button" class="sell" data-sell="${it.id}">${label}</button>`);
+        return this.row(it, `<button type="button" class="sell" data-sell="${it.id}">${label}</button>`, "", true);
       });
     }
     if (this.tab === "list") {
@@ -224,13 +282,30 @@ export class Shop {
       this.tab,
       me.gold,
       me.level,
-      me.bag.map((it) => it.id),
+      me.bag.map((it) => [it.id, it.upgrade ?? 0]),
       this.confirm,
+      [...this.selected],
       this.stock.map((it) => it.id),
       this.listings.map((l) => l.id),
     ]);
     if (key === this.last) return;
     this.last = key;
+
+    // barra de venda em quantidade
+    const bulk = this.el.querySelector<HTMLElement>(".shop-bulk")!;
+    bulk.hidden = this.tab !== "sell" || me.bag.length === 0;
+    const chosen = me.bag.filter((it) => this.selected.has(it.id));
+    const set = (action: string, items: ItemState[], label: string) => {
+      const button = bulk.querySelector<HTMLButtonElement>(`[data-bulk="${action}"]`)!;
+      const rare = items.filter(isValuable).length;
+      button.disabled = items.length === 0;
+      button.textContent =
+        this.confirm === action
+          ? `Confirmar ${items.length} itens${rare ? ` (⚠ ${rare} valiosos)` : ""}: 🪙 ${total(items)}`
+          : `${label} (${items.length}) 🪙 ${total(items)}`;
+    };
+    set("selected", chosen, "Vender marcados");
+    set("everything", me.bag, "Vender tudo");
 
     this.el.querySelector(".shop-gold")!.textContent = `🪙 ${me.gold} · mochila ${me.bag.length}/${BAG_SIZE}`;
     for (const b of this.el.querySelectorAll<HTMLElement>("[data-tab]")) b.classList.toggle("on", b.dataset.tab === this.tab);

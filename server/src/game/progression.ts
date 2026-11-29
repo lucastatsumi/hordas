@@ -12,12 +12,13 @@ const ULT_PER_KILL = 1.3;
 
 const PICKUP_RANGE = 26;
 const PULL_SPEED = 420;
-const ITEM_DROP_CHANCE = 0.035;
+const ITEM_DROP_CHANCE = 0.012; // monstro comum
+const ELITE_ITEM_CHANCE = 0.25; // líder elite: sorteado para cada jogador na luta
 const POTION_DROP_CHANCE = 0.03;
 const POTION_HEAL = 30;
 const MAX_DROPS = 80;
-const MYTHIC_CHANCE = 0.25; // por jogador, a cada chefe derrotado
-const BOSS_LOOT: Rarity[] = ["lendario", "epico", "epico"]; // o que cada um ganha do chefe
+const MYTHIC_CHANCE = 0.1; // por jogador, a cada chefe derrotado
+const BOSS_LOOT: Rarity[] = ["lendario", "epico"]; // o que cada um ganha do chefe
 
 // ouro por monstro: cada tipo vale o seu `xpValue` (ENEMY_TYPES em enemies.ts), então os mais fortes pagam mais.
 // Elite já vem com xpValue x4; os multiplicadores abaixo são por cima disso
@@ -103,9 +104,9 @@ export function onEnemyKilled(world: World, e: Enemy) {
     spawnEnemy(world, "gosma", e.x - 15, e.y);
     spawnEnemy(world, "gosma", e.x + 15, e.y);
   }
-  // líder elite também divide: um item para cada um que estava na luta
+  // líder elite também divide: cada um que estava na luta tem a própria chance
   if (e.elite) {
-    for (const p of fighters) giveLoot(world, p, rollForClass(world, p, "raro"), "elite");
+    for (const p of fighters) if (Math.random() < ELITE_ITEM_CHANCE) giveLoot(world, p, rollForClass(world, p, "raro"), "elite");
     return;
   }
   if (world.drops.length >= MAX_DROPS) return;

@@ -38,7 +38,8 @@ export type InventoryAction =
   | { kind: "equip"; itemId: number; slot?: EquipSlot }
   | { kind: "unequip"; slot: EquipSlot }
   | { kind: "discard"; itemId: number }
-  | { kind: "sell"; itemId: number };
+  | { kind: "sell"; itemId: number }
+  | { kind: "sellMany" }; // abre a janela de venda em quantidade
 
 // slot do corpo onde um item da mochila entraria (para comparar)
 function targetSlot(me: PlayerState, item: ItemState): EquipSlot {
@@ -61,6 +62,14 @@ export const passiveHtml = (it: ItemState) => {
   const ult = it.slot === "arma" && it.model ? WEAPON_ULTS[it.model] : undefined;
   const r = ult ? `<small class="weapon-ult">${ult.icon} R: ${ult.name}</small>` : "";
   return r + (it.passive ? `<small class="passive">✨ ${PASSIVES[it.passive].name}: ${PASSIVES[it.passive].desc}</small>` : "");
+};
+
+// brilho do ícone: quanto mais melhorado no ferreiro, mais forte
+export const glowStyle = (it: ItemState) => {
+  const up = it.upgrade ?? 0;
+  if (!up) return "";
+  const color = it.rarity === "comum" ? "#ffe9b0" : RARITY_INFO[it.rarity].css;
+  return ` style="box-shadow:0 0 ${3 + up * 1.8}px ${(up * 0.45).toFixed(1)}px ${color}, inset 0 0 ${2 + up * 1.6}px ${color};border-radius:8px"`;
 };
 
 // material e nível, em uma linha
@@ -102,6 +111,7 @@ export class Hud {
         <div class="panel-title">🎒 INVENTÁRIO <span class="key">I</span><button class="inv-close" type="button">✕</button></div>
         <div class="inv-slots"></div>
         <div class="panel-title inv-bag-title">MOCHILA</div>
+        <button class="inv-sellmany" type="button">💰 Vender vários / vender tudo</button>
         <div class="inv-bag"></div>
         <div class="inv-detail"></div>
       </div>
@@ -152,6 +162,11 @@ export class Hud {
     this.q(".panel-toggle").addEventListener("click", () => this.togglePanel());
     this.q(".inv-toggle").addEventListener("click", () => this.toggleInventory());
     this.q(".inv-close").addEventListener("click", () => this.toggleInventory(false));
+    this.q(".inv-sellmany").addEventListener("click", (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      this.toggleInventory(false);
+      this.onInventory({ kind: "sellMany" });
+    });
     window.addEventListener("keydown", (e) => {
       if (e.repeat) return;
       if (e.code === "KeyC") this.togglePanel();
@@ -252,7 +267,7 @@ export class Hud {
       const info = SLOT_INFO[slot];
       const sel = cur && "slot" in cur && cur.slot === slot ? " sel" : "";
       const style = it ? ` style="--c:${RARITY_INFO[it.rarity].css}"` : "";
-      return `<button type="button" class="inv-slot${it ? " full" : ""}${sel}" data-slot="${slot}"${style} title="${info.label}"><span class="ico">${it ? iconHtml(it) : info.icon}</span><span class="lbl"><small>${info.label}${it ? ` · Nv ${it.level ?? 1} · ${esc(it.material ?? "")}` : ""}</small>${it ? esc(itemTitle(it)) : "—"}</span></button>`;
+      return `<button type="button" class="inv-slot${it ? " full" : ""}${sel}" data-slot="${slot}"${style} title="${info.label}"><span class="ico"${it ? glowStyle(it) : ""}>${it ? iconHtml(it) : info.icon}</span><span class="lbl"><small>${info.label}${it ? ` · Nv ${it.level ?? 1} · ${esc(it.material ?? "")}` : ""}</small>${it ? esc(itemTitle(it)) : "—"}</span></button>`;
     }).join("");
 
     const bag = Array.from({ length: BAG_SIZE }, (_, i) => {
@@ -260,7 +275,7 @@ export class Hud {
       if (!it) return `<div class="inv-cell"></div>`;
       const sel = cur && "itemId" in cur && cur.itemId === it.id ? " sel" : "";
       const locked = canEquip(me.hero, me.level, it) ? "" : " locked";
-      return `<button type="button" class="inv-cell full${sel}${locked}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(`${itemTitle(it)} · ${materialText(it)}`)}">${iconHtml(it)}<span class="lv">${it.level ?? 1}</span>${it.upgrade ? `<span class="up">+${it.upgrade}</span>` : ""}</button>`;
+      return `<button type="button" class="inv-cell full${sel}${locked}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(`${itemTitle(it)} · ${materialText(it)}`)}"><span class="shine"${glowStyle(it)}></span>${iconHtml(it)}<span class="lv">${it.level ?? 1}</span>${it.upgrade ? `<span class="up">+${it.upgrade}</span>` : ""}</button>`;
     }).join("");
 
     let detail = `<div class="empty">Clique num item para ver detalhes. Duplo clique equipa / desequipa.</div>`;

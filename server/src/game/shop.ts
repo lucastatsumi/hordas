@@ -61,6 +61,17 @@ export function buyItem(world: World, p: Player, itemId: number): string {
 }
 
 // vender dá para fazer de qualquer lugar (botão no inventário ou na janela do mercador)
+export function sellItems(p: Player, itemIds: number[]): string {
+  if (!p.alive) return "💀 Você precisa estar de pé para vender.";
+  const wanted = new Set(itemIds);
+  const sold = p.bag.filter((it) => wanted.has(it.id));
+  if (!sold.length) return "🛒 Nenhum desses itens está na mochila.";
+  p.bag = p.bag.filter((it) => !wanted.has(it.id));
+  const price = sold.reduce((sum, it) => sum + sellPrice(it), 0);
+  p.gold += price;
+  return `🪙 Vendeu ${sold.length} ${sold.length === 1 ? "item" : "itens"} por ${price}`;
+}
+
 export function sellItem(p: Player, itemId: number): string {
   if (!p.alive) return "💀 Você precisa estar de pé para vender.";
   const index = p.bag.findIndex((it) => it.id === itemId);

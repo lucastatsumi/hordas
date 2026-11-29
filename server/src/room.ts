@@ -2,7 +2,7 @@
 // O servidor é AUTORITATIVO: toda a simulação roda aqui, o cliente só manda input e desenha.
 import type { Server } from "socket.io";
 import { monitorEventLoopDelay } from "node:perf_hooks";
-import { SLOT_INFO, TICK_RATE, equipLock,type ClientToServer, type EquipSlot, type HeroId, type InputState, type ServerToClient } from "../../shared/src/protocol";
+import { BAG_SIZE, SLOT_INFO, TICK_RATE,equipLock,type ClientToServer, type EquipSlot, type HeroId, type InputState, type ServerToClient } from "../../shared/src/protocol";
 import { createWorld, toSnapshot } from "./game/world";
 import { createPlayer, updatePlayers } from "./game/players";
 import { updateEnemies, updateEnemyShots } from "./game/enemies";
@@ -11,7 +11,7 @@ import { updateProjectiles, updateSpells } from "./game/spells";
 import { updatePickups } from "./game/progression";
 import { updateChests } from "./game/chests";
 import { discardItem, equipItem, restoreEquipment, unequipItem } from "./game/items";
-import { buyItem, refreshStock, sellItem } from "./game/shop";
+import { buyItem, refreshStock, sellItem, sellItems } from "./game/shop";
 import { buyListing, cancelListing, listItem, marketView } from "./game/market";
 import { upgradeItem } from "./game/forge";
 import { captureMap } from "./game/savedMap";
@@ -194,6 +194,13 @@ export class Room {
     const p = this.world.players.get(id);
     if (!p || typeof itemId !== "number") return;
     this.world.notices.push({ playerId: id, text: sellItem(p, itemId) });
+    this.save();
+  }
+
+  sellMany(id: string, itemIds: unknown) {
+    const p = this.world.players.get(id);
+    if (!p || !Array.isArray(itemIds) || itemIds.length > BAG_SIZE || !itemIds.every((i) => typeof i === "number")) return;
+    this.world.notices.push({ playerId: id, text: sellItems(p, itemIds) });
     this.save();
   }
 

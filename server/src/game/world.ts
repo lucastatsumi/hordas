@@ -54,7 +54,7 @@ function heldItems(p: Player) {
   const held: PlayerState["held"] = {};
   for (const slot of ["arma", "secundaria"] as const) {
     const it = p.equipment[slot];
-    if (it?.model) held[slot] = { model: it.model, rarity: it.rarity };
+    if (it?.model) held[slot] = { model: it.model, rarity: it.rarity, upgrade: it.upgrade };
   }
   if (p.equipment.cabeca) held.cabeca = true;
   if (p.equipment.peito) held.peito = true;

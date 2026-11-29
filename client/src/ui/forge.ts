@@ -15,7 +15,7 @@ import {
   type StatKey,
   type Stats,
 } from "../../../shared/src/protocol";
-import { esc, iconHtml, materialText } from "./hud";
+import { esc, glowStyle, iconHtml, materialText } from "./hud";
 
 // atributos depois da próxima melhoria (mesma conta do servidor, forge.ts)
 function nextBonuses(it: ItemState) {
@@ -78,7 +78,7 @@ export class Forge {
     const button = max
       ? `<button type="button" disabled>Máximo</button>`
       : `<button type="button" data-upgrade="${it.id}"${this.me!.gold < cost ? " disabled" : ""}>Melhorar 🪙 ${cost}</button>`;
-    return `<div class="shop-row" style="--c:${r.css}"><span class="ico">${iconHtml(it)}</span><span class="info"><b>${esc(itemTitle(it))}</b><small>${where} · ${r.label} · ${materialText(it)}</small><small>${formatBonuses(it.bonuses)}</small>${after}</span>${button}</div>`;
+    return `<div class="shop-row" style="--c:${r.css}"><span class="ico"${glowStyle(it)}>${iconHtml(it)}</span><span class="info"><b>${esc(itemTitle(it))}</b><small>${where} · ${r.label} · ${materialText(it)}</small><small>${formatBonuses(it.bonuses)}</small>${after}</span>${button}</div>`;
   }
 
   private render() {

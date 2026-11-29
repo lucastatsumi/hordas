@@ -7,14 +7,15 @@ import { dropGem, dropItem } from "./progression";
 import type { Chest, World } from "./types";
 
 const OPEN_RANGE = 75; // px
-const RESPAWN = 150; // s
+const RESPAWN = 300; // s
 const COUNT_BY_ZONE = [0, 7, 7, 6];
 
 // tier = zona: 1 madeira, 2 reforçado, 3 dourado
+// items = média de itens por baú (0.35 = 35% de chance de vir um)
 const LOOT: Record<1 | 2 | 3, { items: number; min: Rarity; gems: number; potion: number; gold: number }> = {
-  1: { items: 1, min: "comum", gems: 4, potion: 0.6, gold: 15 },
-  2: { items: 2, min: "incomum", gems: 6, potion: 0.5, gold: 35 },
-  3: { items: 3, min: "raro", gems: 8, potion: 0.4, gold: 80 },
+  1: { items: 0.35, min: "comum", gems: 4, potion: 0.6, gold: 15 },
+  2: { items: 0.6, min: "incomum", gems: 6, potion: 0.5, gold: 35 },
+  3: { items: 1, min: "raro", gems: 8, potion: 0.4, gold: 80 },
 };
 
 export function createChests(world: World, avoid: [number, number][]) {
@@ -42,7 +43,8 @@ function openChest(world: World, c: Chest, who: string) {
   c.respawnAt = world.elapsed + RESPAWN;
   const loot = LOOT[c.tier];
   const level = world.players.get(who)?.level ?? 1;
-  for (let i = 0; i < loot.items; i++) dropItem(world, spread(c.x, 90), spread(c.y, 90), loot.min, level);
+  const count = Math.floor(loot.items) + (Math.random() < loot.items % 1 ? 1 : 0);
+  for (let i = 0; i < count; i++) dropItem(world, spread(c.x, 90), spread(c.y, 90), loot.min, level);
   for (let i = 0; i < loot.gems; i++) dropGem(world, spread(c.x, 110), spread(c.y, 110), c.tier * 2);
   if (Math.random() < loot.potion) world.drops.push({ id: world.nextId(), kind: "pocao", x: spread(c.x, 80), y: spread(c.y, 80) });
   world.fx.push({ kind: "bau", x: Math.round(c.x), y: Math.round(c.y), radius: 60 + c.tier * 20 });

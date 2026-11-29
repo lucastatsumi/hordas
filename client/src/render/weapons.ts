@@ -26,6 +26,22 @@ const LOOKS: Record<Rarity, Look> = {
   mitico: { scale: 1.6, tint: 0xff6b80, emissive: 0xff0033, glow: 1.3, halo: 3, sparks: 44 },
 };
 
+// ---------- melhorias do ferreiro: o brilho cresce a cada nível, por cima do visual da raridade ----------
+const UPGRADE_PLAIN = 0xffd98a; // cor do brilho de quem é comum (não tem cor própria)
+function upgraded(look: Look, level: number): Look {
+  if (!level) return look;
+  const emissive = look.emissive || UPGRADE_PLAIN;
+  return {
+    scale: look.scale * (1 + level * 0.012),
+    // o comum vai ficando polido: sai do tom surrado em direção ao original
+    tint: new THREE.Color(look.tint).lerp(new THREE.Color(0xffffff), level / 12).getHex(),
+    emissive,
+    glow: look.glow + level * 0.11,
+    halo: look.halo + 0.45 + level * 0.2,
+    sparks: look.sparks + (level >= 3 ? (level - 2) * 4 : 0), // faíscas a partir do +3
+  };
+}
+
 // ---------- como cada modelo fica na mão ----------
 // Os modelos KayKit já vêm na posição certa (só giram). Os de outros pacotes são redimensionados:
 // length = altura na escala do herói; grip = onde a mão segura (0 = ponta de baixo, 1 = ponta de cima).
@@ -45,10 +61,12 @@ interface Piece {
   dispose(): void;
 }
 
-function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlot, model: string, rarity: Rarity): Piece | null {
+function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlot, model: string, rarity: Rarity, level: number): Piece | null {
   const asset = getAsset(`/models/items/${model}.glb`);
   if (!asset) return null;
-  const look = LOOKS[rarity];
+  const look = upgraded(LOOKS[rarity], level);
+  // brilho pulsando: épico para cima, ou muito melhorado
+  const pulses = rarity === "mitico" || rarity === "lendario" || rarity === "epico" || level >= 5;
   const fit = FIT[model] ?? {};
   const onBack = model === "quiver"; // aljava vai nas costas, não na mão
 
@@ -62,7 +80,7 @@ function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlo
     mat.color.multiply(new THREE.Color(look.tint));
     mat.emissive?.setHex(look.emissive);
     mat.emissiveIntensity = look.glow;
-    if (rarity === "comum") (mat.roughness = 1), (mat.metalness = 0);
+    if (rarity === "comum" && level < 5) (mat.roughness = 1), (mat.metalness = 0);
     if (rarity === "lendario" || rarity === "mitico") (mat.roughness = 0.3), (mat.metalness = 0.6);
     m.material = mat;
     materials.push(mat);
@@ -111,7 +129,7 @@ function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlo
   return {
     update(t, dt, visible) {
       holder.visible = visible;
-      if (rarity === "mitico" || rarity === "lendario" || rarity === "epico") {
+      if (pulses) {
         for (const m of materials) m.emissiveIntensity = look.glow * (0.8 + Math.sin(t * 6) * 0.2);
       }
       if (halo) {
@@ -216,13 +234,13 @@ export function createHeldItems(root: THREE.Object3D, model: THREE.Object3D, mat
       for (const part of parts) part.o.visible = !!held[part.slot];
       for (const slot of ["arma", "secundaria"] as const) {
         const item = held[slot];
-        const key = item ? `${item.model}|${item.rarity}` : "";
+        const key = item ? `${item.model}|${item.rarity}|${item.upgrade ?? 0}` : "";
         if ((current[slot]?.key ?? "") === key) continue;
         current[slot]?.piece.dispose();
         delete current[slot];
         const parent = item?.model === "quiver" ? chest : bones[slot];
         if (item && parent) {
-          const piece = createPiece(root, parent, slot, item.model, item.rarity);
+          const piece = createPiece(root, parent, slot, item.model, item.rarity, item.upgrade ?? 0);
           if (piece) current[slot] = { key, piece };
         }
       }

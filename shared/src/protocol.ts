@@ -330,7 +330,7 @@ export interface PlayerState {
   gold: number; // ouro (moeda do mercado)
   // o que aparece no corpo (vai para todos os jogadores; `equipment` só vai para o dono).
   // Mãos: modelo e raridade. cabeca/peito: tem algo equipado? (sem nada, o herói parece um mendigo)
-  held: Partial<Record<HandSlot, { model: string; rarity: Rarity }>> & { cabeca?: boolean; peito?: boolean };
+  held: Partial<Record<HandSlot, { model: string; rarity: Rarity; upgrade?: number }>> & { cabeca?: boolean; peito?: boolean };
   ult: number; // carga da super magia (0..ULT_MAX)
   ultActive: boolean;
   dashReady: number; // 0..1 (1 = pronto)
@@ -460,6 +460,7 @@ export interface ClientToServer {
   shop: (ack: (stock: ItemState[]) => void) => void;
   buy: (itemId: number, ack: (stock: ItemState[]) => void) => void;
   sell: (itemId: number) => void; // vende um item da mochila
+  sellMany: (itemIds: number[]) => void; // vende vários de uma vez
   upgrade: (itemId: number) => void; // ferreiro: melhora uma arma equipada ou da mochila
   // medidor de ping (só diagnóstico): o servidor chama `ack` na hora e o cliente mede o tempo de ida e volta.
   // O nome não é "ping" porque ping/pong são do próprio Engine.io.

@@ -157,6 +157,7 @@ export class Game {
         if (a.kind === "equip") this.socket.emit("equip", a.itemId, a.slot);
         else if (a.kind === "unequip") this.socket.emit("unequip", a.slot);
         else if (a.kind === "sell") this.socket.emit("sell", a.itemId);
+        else if (a.kind === "sellMany") this.shop.show(!this.nearMerchant());
         else this.socket.emit("discard", a.itemId);
       },
     );
@@ -504,7 +505,8 @@ export class Game {
     const nearChest =
       meState?.alive && (this.snapshot?.chests ?? []).some((c) => !c.open && Math.hypot(c.x - meState.x, c.y - meState.y) < 75);
     const nearShop = this.nearMerchant();
-    if (this.shop.open && !nearShop) this.shop.hide(); // andou para longe ou caiu
+    // andou para longe ou caiu (a venda aberta pelo inventário vale em qualquer lugar)
+    if (this.shop.open && (this.shop.remote ? !meState?.alive : !nearShop)) this.shop.hide();
     this.shop.update(meState ?? null);
     this.merchant.animate(t, dt, 0);
     const nearForge = this.nearBlacksmith();
@@ -552,6 +554,7 @@ export class Game {
     this.shop = new Shop(container, {
       buy: (id) => this.socket.emit("buy", id, (stock) => this.shop.setStock(stock)),
       sell: (id) => this.socket.emit("sell", id),
+      sellMany: (ids) => this.socket.emit("sellMany", ids),
       market: () => this.socket.emit("market", (l) => this.shop.setListings(l)),
       list: (id, price) => this.socket.emit("marketList", id, price, (l) => this.shop.setListings(l)),
       marketBuy: (id) => this.socket.emit("marketBuy", id, (l) => this.shop.setListings(l)),
