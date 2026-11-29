@@ -5,7 +5,11 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
-- [ ] Exibir o nível acima dos personagens jogadores — @Fuzy (master) / Codex — branch: lucastatsumi/nivel-personagem
+- [ ] **Item 32 — Exibir o nível acima dos personagens jogadores** — @Fuzy (master) / Codex — branch: feat/item-32-nivel-jogadores
+  - **Reprodução:** o trabalho anterior (`5e55989`) reservou a tarefa. No código de `0ddd12a`, publicado no [Raspberry Pi](https://github.com/lucastatsumi/hordas-online/actions/runs/46227934505), dois clientes locais receberam os níveis 7 e 13 por Socket.IO e desenharam apenas os nomes nas placas.
+  - **C (cliente):** `1e67865fd1d352998b4b3fdcdded17eddbd99da8` mostra o nível acima do nome e atualiza a placa quando muda a vida ou o nível. **A (rede):** o campo `level` já integra os snapshots do próprio jogador e dos aliados. A apresentação usa esse valor autoritativo, com o contrato existente.
+  - **Validação:** `npm run typecheck`, `npm run build` e `npx tsx --test server/test/*.test.ts` (6 testes). O teste de rede verifica o nível próprio e remoto no primeiro snapshot e após ganho de XP. Dois clientes Chrome conectados ao mesmo servidor local via WebSocket, em desenvolvimento e no build, confirmaram os níveis 7 e 13 nos snapshots e nas duas placas. Capturas do build mostram [Davi visto por Lia](docs/evidencias/item-32/nivel-remoto.jpg) e [Davi no próprio cliente](docs/evidencias/item-32/nivel-proprio.jpg).
+  - **Deploy:** aguardando revisão e integração na `main`.
 
 - [ ] Drops mais raros para chefes de fase — @Fuzy (master) / Codex — branch: lucastatsumi/loot-chefes
 
