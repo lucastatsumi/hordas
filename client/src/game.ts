@@ -13,7 +13,7 @@ import {
   type ProjectileState,
   type Snapshot,
 } from "../../shared/src/protocol";
-import { connect, getPlayerName } from "./net";
+import { connect, getPlayerName, trackLatency } from "./net";
 import { Keyboard } from "./input";
 import { createStage, H, S, W, type Stage } from "./render/stage";
 import {
@@ -33,6 +33,7 @@ import { Effects } from "./render/effects";
 import { criarPosProcesso, type PosProcesso } from "./mapa/posProcesso";
 import { Hud } from "./ui/hud";
 import { Minimap } from "./hud/minimapa";
+import { PingDisplay } from "./hud/ping";
 
 const ME_COLOR = 0x4fc3f7;
 const ALLY_COLORS = [0xff8a65, 0xf06292, 0xffd54f, 0xba68c8, 0x81c784];
@@ -92,6 +93,7 @@ export class Game {
   private effects: Effects;
   private hud: Hud;
   private minimap: Minimap;
+  private ping: PingDisplay;
   private keys = new Keyboard();
   private socket = connect();
   private clock = new THREE.Clock();
@@ -142,6 +144,8 @@ export class Game {
       },
     );
     this.minimap = new Minimap(container, (id) => (id === this.myId ? ME_COLOR : allyColor(id)));
+    // medidor de ping (net.ts mede, hud/ping.ts mostra embaixo do minimapa)
+    this.ping = new PingDisplay(container, trackLatency(this.socket));
 
     const resize = () => {
       this.pos.setSize(window.innerWidth, window.innerHeight);

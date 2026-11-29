@@ -1,0 +1,45 @@
+/* Dono: C — Fuzy (HUD) — medidor de ping: embaixo do minimapa, alinhado à direita */
+#hud .ping {
+  position: absolute;
+  top: calc(20px + var(--mm-size, 184px) + 10px); /* +4px da borda do minimapa */
+  right: 14px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: rgba(20, 16, 44, 0.55);
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+  opacity: 0.85;
+  pointer-events: auto; /* só para mostrar o title ao passar o mouse */
+}
+#hud .ping[data-level="none"] {
+  color: rgba(255, 255, 255, 0.6);
+}
+#hud .ping[data-level="good"] {
+  color: #6cf08a;
+}
+#hud .ping[data-level="ok"] {
+  color: #ffe066;
+}
+#hud .ping[data-level="bad"] {
+  color: #ff6b6b;
+}
+
+/* celular em pé: nível e jogadores ficam embaixo do minimapa (minimapa.css),
+   então o ping vai para a esquerda, logo abaixo da barra de vida */
+@media (max-width: 600px) {
+  #hud .ping {
+    top: 62px;
+    right: auto;
+    left: 16px;
+    font-size: 11px;
+    line-height: 14px;
+  }
+  /* o painel de status abre no mesmo lugar: esconde o ping enquanto ele estiver aberto */
+  #hud .panel.open ~ .ping {
+    display: none;
+  }
+}
