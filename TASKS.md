@@ -6,7 +6,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 ## Fazendo
 
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
-- [ ] Medidor de ping (latência em ms no HUD) — @Fuzy (master) / Claude — branch: feat/ping
 - [ ] Lag / ping alto do servidor: medir e corrigir (snapshot menor, perto do jogador, interpolação e predição no cliente) — @Fuzy (master) / Claude — branch: feat/lag-rede
 - [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
 
@@ -48,6 +47,12 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
+
+- [x] **Medidor de ping (latência em ms no HUD)** — @Fuzy (master) / Claude — branch: feat/ping
+  - **A (rede):** `client/src/net.ts` ganhou `trackLatency(socket)`: a cada 2 s manda o evento `latency` com ack (timeout 5 s) e mede o tempo de ida e volta; guarda a última medida e uma média suavizada. Para ao desconectar (zera para "—") e volta ao reconectar. `server/src/index.ts` responde o `latency` na hora (só chama o ack se for função). Nada de jogo, só diagnóstico.
+  - **Contrato:** `shared/src/protocol.ts` — evento novo `latency: (clientTime, ack) => void` em `ClientToServer`. Nada mais muda (o nome não é `ping` porque ping/pong são do Engine.io).
+  - **C (cliente):** `client/src/hud/ping.ts` + `ping.css` — "📶 42 ms" embaixo do minimapa (verde < 80, amarelo < 150, vermelho acima; "—" sem medida), atualiza 2x/s. No celular em pé vai para a esquerda, embaixo da barra de vida (some quando o painel de status abre). Ligado em `game.ts`.
+  - **B (gameplay):** nada muda.
 
 - [x] **Aviso de nova versão no navegador** — @Fuzy / Codex
   - **A (servidor)** disponibiliza `/version.json` somente para leitura, com `Cache-Control: no-store`.
