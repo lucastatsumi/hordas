@@ -394,7 +394,7 @@ export function createGltfPlayerModel(hero: HeroId, color: number, name: string,
     root,
     color,
     flash: f.flash,
-    setHp: label.setHp,
+    setNameplate: label.setNameplate,
     setHeld: held.set,
     setAlive(a) {
       if (a === alive) return;

@@ -208,7 +208,7 @@ export class Game {
     );
     for (const p of s.players) {
       const tr = this.players.get(p.id)!;
-      tr.model.setHp(p.hp / p.maxHp);
+      tr.model.setNameplate(p.hp / p.maxHp, p.level);
       tr.model.setAlive(p.alive);
       tr.model.setHeld?.(p.held);
       tr.target.y = p.z * S; // altura do pulo
@@ -554,7 +554,7 @@ export class Game {
     this.merchant.root.position.set(MERCHANT.x * S, 0, MERCHANT.y * S);
     // virado para a fogueira, no centro do acampamento
     this.merchant.root.rotation.y = Math.atan2(WORLD.width / 2 - MERCHANT.x, WORLD.height / 2 - MERCHANT.y);
-    this.merchant.setHp(1);
+    this.merchant.setNameplate(1);
     this.merchant.setAlive(true);
     this.scene.add(this.merchant.root);
 
@@ -586,7 +586,7 @@ export class Game {
     this.blacksmith = createPlayerModel(0xff7043, "⚒️ Ferreiro", false, "barbaro");
     this.blacksmith.root.position.set(BLACKSMITH.x * S, 0, BLACKSMITH.y * S);
     this.blacksmith.root.rotation.y = Math.atan2(WORLD.width / 2 - BLACKSMITH.x, WORLD.height / 2 - BLACKSMITH.y);
-    this.blacksmith.setHp(1);
+    this.blacksmith.setNameplate(1);
     this.blacksmith.setAlive(true);
     this.scene.add(this.blacksmith.root, createAnvil((BLACKSMITH.x + 30) * S, (BLACKSMITH.y + 18) * S));
 

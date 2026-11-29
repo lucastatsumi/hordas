@@ -25,7 +25,7 @@ export interface Model {
 }
 
 export interface PlayerModel extends Model {
-  setHp(ratio: number): void;
+  setNameplate(hpRatio: number, level?: number): void;
   setAlive(alive: boolean): void;
   attack?(key: AbilityKey): void; // toca a animação de ataque (básico, Q ou E)
   setHeld?(held: PlayerState["held"]): void; // arma e mão secundária equipadas
@@ -190,36 +190,46 @@ function flasher(materials: THREE.MeshStandardMaterial[], hex = 0xffffff) {
 export function createLabel(name: string) {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
-  canvas.height = 72;
+  canvas.height = 96;
   const g = canvas.getContext("2d")!;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.8, 0.79, 1);
+  sprite.scale.set(2.8, 2.8 * canvas.height / canvas.width, 1);
+  sprite.center.y = 36 / canvas.height; // mantém o nome e a barra na mesma altura
   sprite.renderOrder = 10;
 
-  let last = -1;
-  function setHp(ratio: number) {
+  let lastHp = -1;
+  let lastLevel: number | undefined;
+  function setNameplate(ratio: number, level?: number) {
     const bucket = Math.round(Math.max(0, Math.min(1, ratio)) * 50);
-    if (bucket === last) return;
-    last = bucket;
-    g.clearRect(0, 0, 256, 72);
+    if (bucket === lastHp && level === lastLevel) return;
+    lastHp = bucket;
+    lastLevel = level;
+    g.clearRect(0, 0, canvas.width, canvas.height);
     g.font = "30px 'Lilita One', system-ui, sans-serif";
     g.textAlign = "center";
     g.lineWidth = 6;
     g.strokeStyle = "rgba(0,0,0,0.75)";
-    g.strokeText(name, 128, 32);
+    g.strokeText(name, 128, 56, 244);
     g.fillStyle = "#ffffff";
-    g.fillText(name, 128, 32);
+    g.fillText(name, 128, 56, 244);
+    if (level !== undefined) {
+      const text = `Nv. ${level}`;
+      g.font = "25px 'Lilita One', system-ui, sans-serif";
+      g.strokeText(text, 128, 27);
+      g.fillStyle = "#ffe09a";
+      g.fillText(text, 128, 27);
+    }
     g.fillStyle = "rgba(0,0,0,0.6)";
-    g.fillRect(38, 44, 180, 16);
+    g.fillRect(38, 68, 180, 16);
     g.fillStyle = bucket > 25 ? "#5be37a" : bucket > 12 ? "#ffc94d" : "#ff5c5c";
-    g.fillRect(41, 47, 174 * (bucket / 50), 10);
+    g.fillRect(41, 71, 174 * (bucket / 50), 10);
     tex.needsUpdate = true;
   }
-  setHp(1);
-  return { sprite, setHp, dispose: () => (tex.dispose(), mat.dispose()) };
+  setNameplate(1);
+  return { sprite, setNameplate, dispose: () => (tex.dispose(), mat.dispose()) };
 }
 
 export function createPlayerModel(color: number, name: string, isMe: boolean, hero?: HeroId): PlayerModel {
@@ -278,7 +288,7 @@ export function createPlayerModel(color: number, name: string, isMe: boolean, he
     root,
     color,
     flash: f.flash,
-    setHp: label.setHp,
+    setNameplate: label.setNameplate,
     setAlive(a) {
       alive = a;
     },
