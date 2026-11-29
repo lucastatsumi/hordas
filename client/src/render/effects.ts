@@ -1,5 +1,6 @@
 // Dono: Amigo C (efeitos visuais)
 import * as THREE from "three";
+import { marcarBrilho } from "../mapa/posProcesso";
 
 const box = new THREE.BoxGeometry(1, 1, 1);
 const ringGeo = new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2);
@@ -11,6 +12,7 @@ function matFor(color: number) {
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true });
     matCache.set(color, m);
+    marcarBrilho([m], 3); // magias brilham com o bloom
   }
   return m;
 }
@@ -57,6 +59,7 @@ interface Fading {
 
 const meteorGeo = new THREE.DodecahedronGeometry(1, 0);
 const meteorMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, emissive: 0xff5722, emissiveIntensity: 0.9, flatShading: true });
+marcarBrilho([meteorMat]);
 const discGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
 
 const flashTex = (() => {

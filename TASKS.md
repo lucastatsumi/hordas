@@ -6,7 +6,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 ## Fazendo
 
 - [ ] Mapa no jogo: minimapa no HUD + mapa grande (M) — @Fuzy / Claude — branch: feat/minimapa
-- [ ] Mapa: iluminação, céu, neblina e pós-processamento (bloom/vinheta, desligável na qualidade) — @Fuzy / Claude — branch: feat/mapa-luz
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 
 ## A fazer
@@ -48,6 +47,14 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Gráfico do mapa: terreno + luz + vegetação + água** — @Fuzy / Claude — branch: feat/mapa-integrado (junta e substitui os PRs #1–#4: feat/mapa-vegetacao, feat/mapa-agua, feat/mapa-luz, feat/mapa-terreno)
+  - **C (cliente), só visual — nada muda em A e B, nem em `server/` ou `shared/`.** Módulos em `client/src/mapa/`:
+    - `terreno.ts`: chão pintado (grama em manchas, trilhas do acampamento até a vila e os covis, pedra nas zonas longe, chão queimado nos covis, cascalho na borda, morros fora da arena). Exporta `terrainHeight(x, z)` (dentro da arena ≈ plano).
+    - `luz.ts` + `posProcesso.ts`: céu em gradiente com sol, neblina da cor do horizonte, sombra estável; bloom + vinheta + ACES. `marcarBrilho` (models/effects) e `brilhoBloom` (chamas, brasas e cristais de `ambiente.ts`) fazem o que brilha pegar o bloom.
+    - `vegetacao.ts` + `vento.ts`: grama/flores instanciadas com vento, árvores e arbustos variados, detalhes em ruínas/acampamento/covis — tudo apoiado em `terrainHeight` (os detalhes dos covis que caem fora da arena sobem nos morros).
+    - `agua.ts` + `ambiente.ts`: lagos em shader, chama/brasas/brilho no chão das fogueiras, cristais nos covis, vaga-lumes/poeira/folhas.
+    - `qualidade.ts` (um só): `baixa`/`media`/`alta` por `?qualidade=` (ou `?q=`), **F8** alterna, salvo no `localStorage`. Bloom/sombra/retina, quantidade de grama e flores, vento, partículas e detalhe da água mudam na hora; a resolução do terreno vale a partir do próximo carregamento.
+  - `render/stage.ts`/`scenery.ts`: sem duplicatas — uma luz por fogueira (só `ambiente.ts` faz ela tremer; saíram as chamas de cone e o tremido antigo), a grama/flores/pedrinhas antigas e os cogumelos feitos em código saíram (ficam só no cenário sem `.glb`). `game.ts` desenha pelo `posProcesso`.
 - [x] **Espada em chamas do Cavaleiro** — @Herculano (master) / Claude — branch: feat/espada-de-fogo
   - **C (cliente):** `client/src/render/gltfModels.ts` — `flamingSword()`: a lâmina `1H_Sword` ganha material próprio avermelhado e brilhante, um brilho em volta e labaredas (sprites) que nascem na lâmina e sobem. Só visual; nada muda em A e B.
 - [x] **Deploy no Render** — @Herculano (master) / Claude — branch: feat/deploy-render

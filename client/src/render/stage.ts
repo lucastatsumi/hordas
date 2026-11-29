@@ -12,13 +12,15 @@ import {
   hasScenery,
 } from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
+import { createTerrain, terrainHeight } from "../mapa/terreno";
+import { criarAtmosfera } from "../mapa/luz";
+import { addVegetacao, registrarLocal } from "../mapa/vegetacao";
+import { criarAmbiente } from "../mapa/ambiente";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
 export const S = 1 / 20;
 export const W = WORLD.width * S;
 export const H = WORLD.height * S;
-
-const SKY = 0xa8d8f0;
 
 // Gerador aleatório com semente: todos os jogadores veem o MESMO cenário
 export function rng(seed: number) {
@@ -36,41 +38,18 @@ export interface Stage {
 }
 
 export function createStage(scene: THREE.Scene): Stage {
-  scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 38, 80);
-
-  scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x4d6b35, 1.2));
-  const sun = new THREE.DirectionalLight(0xfff0d0, 2.4);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const cam = sun.shadow.camera;
-  cam.left = -32;
-  cam.right = 32;
-  cam.top = 32;
-  cam.bottom = -32;
-  cam.near = 1;
-  cam.far = 140;
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target);
+  // céu, neblina, sol e sombras: client/src/mapa/luz.ts
+  const atmosfera = criarAtmosfera(scene);
 
   const pad = 60;
-  const tex = makeGroundTexture();
-  tex.repeat.set((W + pad * 2) / 6, (H + pad * 2) / 6);
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(W + pad * 2, H + pad * 2),
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(W / 2, 0, H / 2);
-  ground.receiveShadow = true;
-  scene.add(ground);
+  createTerrain(scene, pad); // chão com grama, trilhas e morros (client/src/mapa/terreno.ts)
+  // minimapa: as trilhas agora vêm do terreno — registre aqui com terrainTrails() (cada ponto: x / S, z / S).
+  // Ruínas, lagos e bosques continuam sendo criados em addProps (registre logo depois de cada scene.add).
 
   const rand = rng(1337);
   addForest(scene, rand, pad);
   if (hasScenery()) addSceneryBorderRocks(scene, rand, W, H);
   else addBorderRocks(scene, rand);
-  addDecor(scene, rand);
   const animated = addProps(scene, rng(4242));
   if (hasScenery()) {
     // cenário medieval (.glb): acampamento no centro e vila fora do mapa
@@ -78,14 +57,19 @@ export function createStage(scene: THREE.Scene): Stage {
     addVillage(scene, rng(99), W / 2);
     addBossLairs(scene, rng(55), W, H);
   }
+  const vegetacao = addVegetacao(scene, W, H); // grama, flores, pedrinhas e detalhes (mapa/vegetacao.ts)
+  animated.push((t) => vegetacao.update(t));
+
+  const ambiente = criarAmbiente(scene); // água, fogueiras, cristais e partículas (mapa/ambiente.ts)
 
   return {
     follow(x, z) {
-      sun.position.set(x + 22, 45, z + 18);
-      sun.target.position.set(x, 0, z);
+      atmosfera.follow(x, z);
+      ambiente.follow(x, z);
     },
     update(t) {
       for (const fn of animated) fn(t);
+      ambiente.update(t);
     },
   };
 }
@@ -121,28 +105,9 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   const mossyMat = new THREE.MeshStandardMaterial({ color: 0x8f9a7a, roughness: 1, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x6d4c2f, roughness: 0.9, flatShading: true });
 
-  // --- trilhas de terra ---
-  const dirtMat = new THREE.MeshStandardMaterial({
-    color: 0x9c7b4f,
-    roughness: 1,
-    transparent: true,
-    opacity: 0.32,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  });
-  const dirtGeo = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
-  for (let i = 0; i < 70; i++) {
-    // manchas em sequência formando caminhos do centro pra fora
-    const angle = (Math.floor(i / 10) / 7) * Math.PI * 2 + 0.4;
-    const d = 6 + (i % 10) * 6.5 + rand() * 2;
-    const patch = new THREE.Mesh(dirtGeo, dirtMat);
-    patch.position.set(W / 2 + Math.cos(angle) * d + (rand() - 0.5) * 3, 0.015, H / 2 + Math.sin(angle) * d + (rand() - 0.5) * 3);
-    patch.scale.set(1.3 + rand() * 0.8, 1, 1 + rand() * 0.6);
-    patch.rotation.y = rand() * 3;
-    patch.receiveShadow = true;
-    scene.add(patch);
-  }
+  // (as trilhas de terra agora são pintadas no próprio terreno: client/src/mapa/terreno.ts)
+  // gasta os mesmos números sorteados das manchas antigas, para o resto do cenário ficar no mesmo lugar
+  for (let i = 0; i < 70 * 6; i++) rand();
 
   // --- ruínas: pilares (alguns quebrados/caídos) em volta de um piso de pedra ---
   const pillarGeo = new THREE.CylinderGeometry(0.55, 0.65, 1, 8).translate(0, 0.5, 0);
@@ -151,6 +116,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const ruin = new THREE.Group();
     ruin.position.set(cx, 0, cz);
     ruin.rotation.y = rand() * Math.PI;
+    registrarLocal("ruina", cx, cz, 6);
     for (let tx = -2; tx <= 2; tx++) {
       for (let tz = -2; tz <= 2; tz++) {
         if (rand() < 0.25) continue;
@@ -195,10 +161,12 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const pond = new THREE.Group();
     pond.position.set(cx, 0, cz);
     const r = 3 + rand() * 2.5;
+    registrarLocal("lago", cx, cz, r + 0.4);
     const water = new THREE.Mesh(new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2), waterMat);
     water.position.y = 0.04;
     water.scale.set(1, 1, 0.7 + rand() * 0.3);
     water.receiveShadow = true;
+    water.userData.agua = true; // vira água estilizada em mapa/agua.ts
     pond.add(water);
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2 + rand() * 0.3;
@@ -218,14 +186,13 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     animated.push((t) => (waterMat.color.setHSL(0.55, 0.6, 0.52 + Math.sin(t * 1.5) * 0.02)));
   }
 
-  // --- fogueiras com luz piscando ---
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa000 });
-  const flameInner = new THREE.MeshBasicMaterial({ color: 0xffee58 });
-  const flameGeo = new THREE.ConeGeometry(0.4, 1.1, 6).translate(0, 0.55, 0);
+  // --- fogueiras (a chama, as brasas e a luz tremendo ficam em mapa/ambiente.ts) ---
   const logGeo = new THREE.CylinderGeometry(0.15, 0.15, 1.4, 6);
   for (const [cx, cz] of scatter(rand, 6, 18, taken)) {
     const fire = new THREE.Group();
     fire.position.set(cx, 0, cz);
+    registrarLocal("fogueira", cx, cz, 2.6);
+    fire.userData.fogueira = { y: 0.2, s: 1 }; // chama/brasas em mapa/ambiente.ts
     for (let i = 0; i < 4; i++) {
       const log = new THREE.Mesh(logGeo, woodMat);
       log.rotation.z = Math.PI / 2;
@@ -241,14 +208,9 @@ function addProps(scene: THREE.Scene, rand: () => number) {
       stone.position.set(Math.cos(a) * 0.9, 0.1, Math.sin(a) * 0.9);
       fire.add(stone);
     }
-    const flame = new THREE.Mesh(flameGeo, flameMat);
-    flame.position.y = 0.2;
-    const inner = new THREE.Mesh(flameGeo, flameInner);
-    inner.scale.setScalar(0.55);
-    inner.position.y = 0.2;
-    const light = new THREE.PointLight(0xff8f00, 18, 12, 1.6);
+    const light = new THREE.PointLight(0xff8f00, 18, 12, 1.6); // uma luz só por fogueira; ambiente.ts faz ela tremer
     light.position.y = 1.2;
-    fire.add(flame, inner, light);
+    fire.add(light);
     // logs sentados em volta
     const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 2.2, 7), woodMat);
     seat.rotation.z = Math.PI / 2;
@@ -256,14 +218,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     seat.castShadow = true;
     fire.add(seat);
     scene.add(fire);
-    const phase = rand() * 10;
-    animated.push((t) => {
-      const f = Math.sin(t * 13 + phase) * 0.5 + Math.sin(t * 7.3 + phase) * 0.5;
-      flame.scale.set(1 + f * 0.1, 1 + f * 0.25, 1 + f * 0.1);
-      inner.scale.set(0.55, 0.55 + f * 0.15, 0.55);
-      flame.rotation.y = t * 2;
-      light.intensity = 16 + f * 5;
-    });
+    rand(); // fase da chama antiga: gasta o número para o resto do cenário continuar no mesmo lugar
   }
 
   // --- cristais brilhantes (com os modelos .glb: montinhos de pedra com flores) ---
@@ -276,6 +231,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     const mat = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.1, flatShading: true, transparent: true, opacity: 0.9 });
     const group = new THREE.Group();
     group.position.set(cx, 0, cz);
+    group.userData.cristal = c; // halo em mapa/ambiente.ts
     const n = 3 + Math.floor(rand() * 4);
     for (let i = 0; i < n; i++) {
       const cr = new THREE.Mesh(crystalGeo, mat);
@@ -349,7 +305,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   bushes.castShadow = true;
   if (!hasScenery()) scene.add(bushes);
 
-  // --- cogumelos pequenos de enfeite ---
+  // --- cogumelos pequenos de enfeite (só no cenário sem .glb: com os modelos, mapa/vegetacao.ts põe cogumelos) ---
   const capGeo = new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.28, 0);
   const stemGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.3, 6).translate(0, 0.15, 0);
   const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ flatShading: true }), 220);
@@ -362,27 +318,9 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     stems.setMatrixAt(i, m);
     caps.setColorAt(i, color.setHex(capColors[Math.floor(rand() * capColors.length)]));
   }
-  scene.add(caps, stems);
+  if (!hasScenery()) scene.add(caps, stems);
 
   return animated;
-}
-
-function makeGroundTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#6aab4f";
-  g.fillRect(0, 0, 256, 256);
-  const r = rng(7);
-  for (let i = 0; i < 2600; i++) {
-    g.fillStyle = r() < 0.5 ? `rgba(70,135,55,${0.3 + r() * 0.4})` : `rgba(150,200,95,${0.2 + r() * 0.3})`;
-    g.fillRect(r() * 256, r() * 256, 2 + r() * 4, 2 + r() * 4);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
 }
 
 // Floresta fechada em volta da arena
@@ -412,7 +350,7 @@ function addTrees(scene: THREE.Scene, rand: () => number, positions: [number, nu
   const color = new THREE.Color();
   positions.forEach(([x, z, s], i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI * 2);
-    m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s, s));
+    m.compose(new THREE.Vector3(x, terrainHeight(x, z) - 0.1, z), q, new THREE.Vector3(s, s, s));
     trunks.setMatrixAt(i, m);
     leaves1.setMatrixAt(i, m);
     leaves2.setMatrixAt(i, m);
@@ -451,53 +389,4 @@ function addBorderRocks(scene: THREE.Scene, rand: () => number) {
   rocks.castShadow = true;
   rocks.receiveShadow = true;
   scene.add(rocks);
-}
-
-// Grama, flores e pedrinhas dentro da arena (só enfeite, sem colisão)
-function addDecor(scene: THREE.Scene, rand: () => number) {
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const color = new THREE.Color();
-  const up = new THREE.Vector3(0, 1, 0);
-
-  const grass = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.08, 0.45, 3).translate(0, 0.22, 0),
-    new THREE.MeshStandardMaterial({ flatShading: true }),
-    5000,
-  );
-  for (let i = 0; i < grass.count; i++) {
-    const s = 0.7 + rand() * 0.8;
-    q.setFromAxisAngle(up, rand() * 6);
-    m.compose(new THREE.Vector3(rand() * W, 0, rand() * H), q, new THREE.Vector3(s, s, s));
-    grass.setMatrixAt(i, m);
-    grass.setColorAt(i, color.setHSL(0.25 + rand() * 0.07, 0.55, 0.32 + rand() * 0.15));
-  }
-  scene.add(grass);
-
-  const flowers = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(0.1, 0).translate(0, 0.3, 0),
-    new THREE.MeshStandardMaterial({ flatShading: true }),
-    900,
-  );
-  const flowerColors = [0xff8fb1, 0xffe066, 0xffffff, 0xb39ddb];
-  for (let i = 0; i < flowers.count; i++) {
-    m.makeTranslation(rand() * W, 0, rand() * H);
-    flowers.setMatrixAt(i, m);
-    flowers.setColorAt(i, color.setHex(flowerColors[Math.floor(rand() * flowerColors.length)]));
-  }
-  scene.add(flowers);
-
-  const pebbles = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ color: 0x9aa0a6, flatShading: true }),
-    160,
-  );
-  for (let i = 0; i < pebbles.count; i++) {
-    const s = 0.15 + rand() * 0.35;
-    q.setFromAxisAngle(up, rand() * 6);
-    m.compose(new THREE.Vector3(rand() * W, s * 0.3, rand() * H), q, new THREE.Vector3(s, s * 0.6, s));
-    pebbles.setMatrixAt(i, m);
-  }
-  pebbles.castShadow = true;
-  scene.add(pebbles);
 }
