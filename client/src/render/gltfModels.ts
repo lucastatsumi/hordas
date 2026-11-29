@@ -6,8 +6,9 @@ import { findClip, instantiate } from "./assets";
 import { addEnemyDetails } from "./mobDetails";
 import { S } from "./stage";
 import type { Model, PlayerModel } from "./models";
-import { addEliteAura, blobShadow, createLabel } from "./models";
+import { addEliteAura, createLabel, glowSprite } from "./models";
 import { createHeldItems } from "./weapons";
+import { decorateEnemy } from "./enemyFx";
 
 const M = "/models/";
 
@@ -182,6 +183,7 @@ function animator(root: THREE.Object3D, clips: THREE.AnimationClip[]) {
       mixer.update(dt);
     },
     attacking: () => attackLeft > 0,
+    has: (key: keyof typeof CLIPS) => full.has(key),
     deathDuration: death ? death.getClip().duration : 0,
   };
 }
@@ -236,6 +238,35 @@ const ENEMY_ATTACK_CLIPS = [
   "Rat_Attack", "Spider_Attack", "Snake_Attack", "Wasp_Attack", "Jump",
 ];
 
+// brilho de cada tipo (sprites aditivos com material compartilhado): ajuda a reconhecer o bicho de longe
+const ENEMY_ACCENTS: Record<string, { color: number; size: number; y: number; pulse?: number }> = {
+  fantasma: { color: 0x9fe3ff, size: 3.2, y: 1.0, pulse: 2 },
+  caveira: { color: 0x7dffb0, size: 3.0, y: 1.0, pulse: 7 },
+  esqueleto_mago: { color: 0xc77dff, size: 2.4, y: 1.5, pulse: 4 },
+  diabrete: { color: 0xff6a2a, size: 2.6, y: 1.0, pulse: 6 },
+  dragaozinho: { color: 0xff7a2a, size: 2.4, y: 1.0, pulse: 3 },
+  golem: { color: 0x6fe7ff, size: 2.2, y: 1.0, pulse: 2.5 },
+  cogumelo: { color: 0xc6ff00, size: 2.0, y: 1.3, pulse: 3 },
+  golem_ancestral: { color: 0xff7a1a, size: 3.2, y: 1.1, pulse: 2 },
+  dragao_anciao: { color: 0xff5722, size: 3.2, y: 1.1, pulse: 2.5 },
+  lorde_demonio: { color: 0x7c4dff, size: 3.4, y: 1.1, pulse: 3 },
+  rei_cogumelo: { color: 0xd4ff6a, size: 3.0, y: 1.2, pulse: 2 },
+};
+// meio transparentes (assombrações)
+const GHOSTLY = new Set(["fantasma", "caveira"]);
+
+// anel girando no chão dos chefes (geometria e materiais compartilhados)
+const bossRingGeo = new THREE.RingGeometry(0.82, 1, 48, 1).rotateX(-Math.PI / 2);
+const bossRingMats = new Map<number, THREE.MeshBasicMaterial>();
+function bossRing(color: number) {
+  let m = bossRingMats.get(color);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    bossRingMats.set(color, m);
+  }
+  return new THREE.Mesh(bossRingGeo, m);
+}
+
 export function createGltfEnemyModel(type: string, radiusPx: number, elite: boolean, boss: boolean): Model | null {
   const info = ENEMY_MODELS[type];
   if (!info) return null;
@@ -246,37 +277,63 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
   const body = fit(inst, r * info.size, "size");
   const lift = (info.fly ?? 0) * r;
   body.position.y = lift;
+  const fitted = info.size * r * (inst.height / inst.size); // altura real depois do ajuste
   inst.root.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.castShadow = boss; // sombra de verdade só nos chefes (desempenho)
   });
+  if (GHOSTLY.has(type)) {
+    for (const m of inst.materials) {
+      m.transparent = true;
+      m.opacity = 0.78;
+    }
+  }
 
   const root = new THREE.Group();
   root.add(body);
-  if (!boss) root.add(blobShadow(r));
+  const accent = ENEMY_ACCENTS[type];
+  const glow = accent ? glowSprite(accent.color, r * accent.size) : null;
+  if (glow && accent) {
+    glow.position.y = lift + r * accent.y;
+    root.add(glow);
+  }
+  const ring = boss ? bossRing(accent?.color ?? 0xffd54f) : null;
+  if (ring) {
+    ring.scale.setScalar(r * 1.35);
+    ring.position.y = 0.05;
+    root.add(ring);
+  }
   const anim = animator(inst.root, inst.clips);
   anim.play("idle", 0);
   anim.mixer.setTime(Math.random() * 2); // cada um num ponto da animação (não ficam sincronizados)
-  const f = flasher(inst.materials, 0xffffff, true);
   let dying = false;
+  const phase = Math.random() * 10;
 
   const model: Model = {
     root,
-    color: elite ? 0xffd54f : 0xff8a65,
-    flash: f.flash,
-    setSlowed: f.setSlowed,
+    color: elite ? 0xffd54f : accent?.color ?? 0xff8a65,
+    flash() {}, // flash/gelo/aviso ficam no acabamento (enemyFx.ts)
     animate(t, dt, speed) {
-      f.tick(dt);
-      if (!dying) anim.play(speed > 0.3 ? "walk" : "idle");
+      if (!dying) {
+        const moving = speed > 0.3;
+        // passo acompanha a velocidade (bicho rápido mexe as pernas mais rápido)
+        anim.play(moving ? "walk" : "idle", 0.2, moving ? THREE.MathUtils.clamp(speed / 3.2, 0.7, 1.8) : 1);
+      }
       anim.update(dt);
-      if (lift) body.position.y = lift + Math.sin(t * 3 + root.id) * r * 0.12;
+      if (lift) body.position.y = lift + Math.sin(t * 3 + phase) * r * 0.12;
+      if (glow && accent) {
+        glow.position.y = (lift ? body.position.y : 0) + r * accent.y;
+        glow.scale.setScalar(r * accent.size * (1 + Math.sin(t * (accent.pulse ?? 3) + phase) * 0.12));
+      }
+      if (ring) ring.rotation.y = t * 0.6;
     },
     enemyAttack() {
       if (!dying) anim.attack(ENEMY_ATTACK_CLIPS, 1.2, false);
     },
     die() {
       dying = true;
+      if (glow) glow.visible = false;
       anim.play("death", 0.08);
-      return Math.min(1.1, anim.deathDuration || 0.4);
+      return Math.min(1.1, anim.deathDuration || 0.6);
     },
     dispose() {
       detailSkin?.dispose();
@@ -284,7 +341,16 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
     },
   };
   if (elite) addEliteAura(model, r);
-  return model;
+  return decorateEnemy(model, {
+    r,
+    height: lift + fitted,
+    type,
+    elite,
+    boss,
+    materials: inst.materials,
+    hasDeathClip: anim.deathDuration > 0,
+    hasWalkClip: anim.has("walk"),
+  });
 }
 
 // ---------- heróis ----------

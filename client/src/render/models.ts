@@ -9,6 +9,7 @@ import { tintObject } from "./materialTint";
 import { S } from "./stage";
 import { createGltfEnemyModel, createGltfPlayerModel } from "./gltfModels";
 import { marcarBrilho } from "../mapa/posProcesso";
+import { decorateEnemy } from "./enemyFx";
 
 export interface Model {
   root: THREE.Group;
@@ -20,6 +21,7 @@ export interface Model {
   // animação de morte: retorna quantos segundos o modelo deve ficar na cena antes de sumir
   die?(): number;
   enemyAttack?(): void; // monstro: animação de ataque (quando avisa o golpe)
+  setHealth?(hp: number): void; // monstro: vida atual (a barra usa a maior vida já vista como 100%)
 }
 
 export interface PlayerModel extends Model {
@@ -336,7 +338,7 @@ export function createEnemyModel(type: string, radiusPx: number, elite = false, 
       model = spiky(r);
   }
   if (elite) addEliteAura(model, r);
-  return model;
+  return decorateEnemy(model, { r, height: r * 2.2, type, elite, boss, hasDeathClip: false, hasWalkClip: true });
 }
 
 // Elite: aura baixa e marcas douradas no chão.

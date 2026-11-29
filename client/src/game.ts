@@ -228,8 +228,13 @@ export class Game {
     this.sync(
       this.enemies,
       s.enemies,
-      (e) => createEnemyModel(e.type, e.radius, e.elite, e.boss),
+      (e) => {
+        const m = createEnemyModel(e.type, e.radius, e.elite, e.boss);
+        m.setHealth?.(e.hp);
+        return m;
+      },
       (tr, next) => {
+        tr.model.setHealth?.(next.hp);
         if (next.hp < tr.state.hp) {
           tr.model.flash();
           this.effects.damageNumber(tr.model.root.position, tr.state.hp - Math.max(0, next.hp));

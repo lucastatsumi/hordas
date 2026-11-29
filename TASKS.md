@@ -12,8 +12,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 - [ ] Sons e música — @Fuzy (master) / Codex — branch: lucastatsumi/audio-completo
 
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
-- [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
-  - **Item 31, arte dos modelos** — @Fuzy / Codex — branch: lucastatsumi/inventario-arte-mobs. Os 25 mobs receberam novos volumes inspirados nas pranchas, animados pelos ossos dos GLBs com um draw adicional por modelo. Elites ganharam marcas douradas segmentadas no chão para distingui-los dos avisos de ataque. A escala e os pontos de apoio continuam definidos pelos GLBs originais.
+- [ ] **Item 31, arte dos modelos** — @Fuzy / Codex — branch: lucastatsumi/inventario-arte-mobs. Os 25 mobs receberam novos volumes inspirados nas pranchas, animados pelos ossos dos GLBs com um draw adicional por modelo. Elites ganharam marcas douradas segmentadas no chão para distingui-los dos avisos de ataque. A escala e os pontos de apoio continuam definidos pelos GLBs originais.
 - [ ] Ataques do mouse (esquerdo rápido / direito forte, sempre saem, com buffer) + inventário com o dobro de slots — @Fuzy (master) / Claude — branch: feat/ataques-mouse
 - [ ] Visual das habilidades e ataques (Guerreiro e Mago: rastro, faíscas, projéteis, explosões, golpe leve/forte) — @Fuzy (master) / Claude — branch: feat/fx-habilidades
 - [ ] Dash: animação (investida + rastro + poeira), nerf do dash base e itens de dash por nível (distância, recarga, cargas, dash que causa dano) — @Fuzy (master) / Claude — branch: feat/dash
@@ -53,6 +52,14 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
+
+- [x] **Gráfico dos mobs: barra de vida, dano, ataque, morte e contorno** — @Fuzy (master) / Claude — branch: feat/mobs-visual
+  - **C (cliente), só visual — nada muda em A e B, nem em `server/`, `shared/` ou `net.ts`.** Fica por cima da arte do item 31 (`mobDetails.ts`), sem mexer nela.
+  - `render/enemyFx.ts` (novo): `decorateEnemy(...)` envolve todo monstro (GLB e os feitos em código). **Barra de vida** em cima do monstro (aparece ao tomar dano e some depois de 5 s; verde → amarelo → vermelho, pedaço perdido "escorrendo"; elite em dourado; chefes continuam só com a barra do HUD). **Flash branco que apaga suave** + monstro amassa e balança ao levar dano; **aviso do golpe** (fica avermelhado e dá um bote para a frente); **surge pulando** do chão; **morte** tomba/encolhe quando o GLB não tem animação de morte; **sombra suave** (textura radial) no lugar do disco duro; **contorno de luz (rim)** com a cor da zona (zona 1 clara, 2 âmbar, 3 vermelha/roxa, chefes dourado) para a silhueta destacar na grama. O brilho próprio dos materiais (emissivo) é preservado.
+  - `render/gltfModels.ts`: brilho por tipo (fantasma, caveira, esqueleto mago, diabrete, dragões, golens, cogumelos, chefes), fantasma/caveira meio transparentes, anel girando no chão dos chefes, passo da animação acompanha a velocidade e pulinho para quem não tem animação de andar.
+  - `Model.setHealth?(hp)` (models.ts) e `game.ts` chama ao criar/atualizar monstro (100% = maior vida já vista; o protocolo não tem `maxHp`).
+  - Desempenho: geometria/texturas/materiais de barra, sombra, brilho e anel compartilhados; barra só desenha quando o monstro está machucado; o contorno usa um único programa de shader.
+  - **Vitrine** (`?vitrine` na URL, `render/vitrine.ts`): todos os mobs lado a lado, sem servidor, repetindo andar/dano/ataque/morte. Bom para conferir modelo novo.
 
 - [x] **Item 38 — Redesenhar o lobby do Hordas Online** — @Fuzy / Codex
   - **C (cliente):** ilustração original do acampamento central, retratos renderizados dos cinco modelos KayKit do jogo e ícones vetoriais das habilidades. O lobby adaptável preserva a seleção de herói, o carregamento e o acesso à conta.

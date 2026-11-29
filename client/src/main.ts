@@ -13,4 +13,9 @@ watchGameVersion(document.querySelector<HTMLButtonElement>("#game-update")!);
 let progress: (done: number, total: number) => void = () => {};
 const loading = loadAssets([...ALL_MODEL_FILES, ...SCENERY_FILES], (d, t) => progress(d, t));
 
-void showHeroSelect(app, loading, (cb) => (progress = cb)).then((login) => new Game(app, login));
+// `?vitrine`: só os monstros, sem servidor (para conferir modelos e animações)
+if (new URLSearchParams(location.search).has("vitrine")) {
+  void loading.then(() => import("./render/vitrine")).then((v) => v.startShowcase(app));
+} else {
+  void showHeroSelect(app, loading, (cb) => (progress = cb)).then((login) => new Game(app, login));
+}
