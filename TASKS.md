@@ -56,6 +56,8 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Remake da zona 1 pela folha v3 (slime, gosma, cogumelinho, rato, vespa)** — @Fuzy (master) / Claude — commit direto na main
+  - **C (cliente), só visual:** `client/src/render/remake/zona1.ts` com as cinco malhas novas no mesmo esqueleto/animações de cada GLB (registradas em `remake/index.ts`); os enfeites antigos da zona 1 saíram de `mobDetails.ts`. Tamanho, piso e hitbox sem mudança. Imagens em `art/mobs-remake/<tipo>-*.png`.
 - [x] **Remake dos chefes pela folha v3 (Rei Cogumelo, Golem Ancestral, Lorde Demônio, Dragão Ancião v3)** — @Fuzy (master) / Claude — commit direto na main
   - **C (cliente), só visual:** o remake do dragão virou um kit reaproveitável em `client/src/render/remake/` (`kit.ts`: tubos, bolhas, espinhos, membranas, tornos, anéis, blocos e pedras facetadas + pesos de pele automáticos; `index.ts`: registro por tipo). Cada chefe tem seu arquivo (`reiCogumelo.ts`, `golemAncestral.ts`, `lordeDemonio.ts`, `dragaoAnciao.ts`) com a malha nova presa ao mesmo esqueleto e às mesmas animações do GLB. `gltfModels.ts` não aplica mais os enfeites antigos de `mobDetails.ts` em tipo refeito (os dos chefes saíram de lá).
   - Tamanho, piso e hitbox continuam vindo do GLB; servidor/gameplay sem mudança. Imagens antes/depois, no jogo e animações em `art/mobs-remake/<tipo>-*.png`.

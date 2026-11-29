@@ -44,50 +44,7 @@ const gold = 0xdca454;
 // Cada detalhe se prende ao osso que move a região. A forma do piso e a normalização
 // continuam vindo do modelo original, inclusive para as criaturas que flutuam.
 const sculpts: Record<string, Sculpt> = {
-  // Zona 1
-  slime({ rock, gem, horn }) {
-    rock("Head", [0, .29, .39], [.21, .21, .10], 0xa52362);
-    gem("Head", [0, .31, .47], [.13, .17, .08], 0xffa1ce);
-    horn("Head3", [-.08, .90, -.04], [-.17, 1.05, -.04], [-.31, 1.10, -.02], .085, 0xf24c9f);
-    rock("Head3", [-.30, 1.08, -.02], [.095, .07, .08], 0xf776b6);
-    for (const { sign } of sides) rock("Head", [sign * .39, .15, .08], [.16, .11, .19], 0xe34b9b);
-  },
-  gosma({ gem, spike }) {
-    spike("Head3", [0, .72, -.04], [.02, 1.02, -.09], .14, 0xc6ea49);
-    for (const { sign } of sides) {
-      spike("Head2", [sign * .27, .57, -.04], [sign * .46, .76, -.07], .10, 0xa9d534);
-      spike("Head", [sign * .36, .35, .04], [sign * .57, .44, .09], .095, 0x8db92b);
-    }
-    gem("Head", [0, .23, .45], [.12, .11, .07], 0xb5e13a);
-  },
-  cogumelinho({ rock }) {
-    for (const { sign } of sides) {
-      rock("Head2", [sign * .27, .71, .22], [.11, .079, .105], ivory);
-      rock("Head3", [sign * .16, .93, -.09], [.09, .06, .078], 0xf4deb3);
-      rock("Body", [sign * .255, .18, .08], [.108, .115, .105], 0xc58751);
-    }
-    rock("Head3", [-.03, .88, .23], [.101, .085, .095], ivory);
-  },
-  rato({ rock, spike }) {
-    for (const { sign } of sides) {
-      rock("Head", [sign * .049, .257, .395], [.047, .074, .027], 0x67392d, -sign * .31);
-      rock("Head", [sign * .054, .265, .411], [.031, .052, .018], 0xd4856c, -sign * .31);
-      spike("Head", [sign * .023, .162, .464], [sign * .022, .102, .486], .016, ivory);
-    }
-    for (const [at, to] of [
-      [[0, .251, -.04], [0, .28, -.151]],
-      [[0, .269, .06], [0, .315, -.055]],
-      [[0, .268, .17], [0, .328, .07]],
-    ] as [Point, Point][]) spike("Back", at, to, .047, 0x875439);
-  },
-  vespa({ rock, horn, spike }) {
-    for (const { sign, bone } of sides) {
-      horn("Head", [.241, .609, sign * .115], [.325, .736, sign * .17], [.436, .73, sign * .21], .026, 0x3c282e);
-      rock("Thorax", [-.034, .518, sign * .086], [.113, .086, .041], 0xcc8c23);
-      spike("Wing" + bone, [-.19, .551, -sign * .165], [-.40, .497, -sign * .258], .021, 0xf0d695);
-    }
-    spike("Sting", [-.017, .059, -.015], [.106, .014, -.023], .054, 0xc18e3b);
-  },
+  // Zona 1: malhas refeitas inteiras em remake/zona1.ts
   // Zona 2
   goblin({ rock, gem, spike }) {
     rock("Head3", [0, .78, -.04], [.31, .20, .28], 0x674339);
