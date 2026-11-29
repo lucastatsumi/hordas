@@ -2,7 +2,8 @@
 // Heróis e monstros com modelos .glb animados (CC0). Se o arquivo não carregar, models.ts usa o modelo antigo.
 import * as THREE from "three";
 import { heroClass, type AbilityKey, type HeroClass, type HeroId } from "../../../shared/src/protocol";
-import { findClip, instantiate } from "./assets";
+import { findClip, getAsset, instantiate } from "./assets";
+import { remakeDragon } from "./dragonRemake";
 import { addEnemyDetails } from "./mobDetails";
 import { S } from "./stage";
 import type { Model, PlayerModel } from "./models";
@@ -272,6 +273,8 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
   if (!info) return null;
   const inst = instantiate(M + info.file);
   if (!inst) return null;
+  // remakes de malha (mesmo esqueleto/animações; tamanho e piso continuam os do GLB)
+  if (type === "dragao_anciao") remakeDragon(getAsset(M + info.file)!, inst);
   const detailSkin = addEnemyDetails(type, inst);
   const r = radiusPx * S * 1.2;
   const body = fit(inst, r * info.size, "size");

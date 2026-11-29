@@ -254,17 +254,7 @@ const sculpts: Record<string, Sculpt> = {
     rock("Head", [0, .375, .076], [.131, .128, .055], 0x5e664f);
     gem("Head", [0, .375, .135], [.084, .102, .038], 0xb3cb4f);
   },
-  dragao_anciao({ horn, spike, gem, rock }) {
-    for (const { sign, bone } of sides) {
-      horn("Head", [sign * .118, .511, -.018], [sign * .177, .646, -.081], [sign * .25, .697, -.172], .074, ivory);
-      rock("Wing2" + bone, [sign * .237, .366, -.126], [.104, .075, .102], 0x774d42);
-      gem("Wing2" + bone, [sign * .273, .345, -.086], [.101, .048, .116], 0xc46b40, -sign * .32);
-      spike("Wing3" + bone, [sign * .33, .374, -.147], [sign * .439, .506, -.222], .059, ivory);
-      spike("Head", [sign * .099, .36, .096], [sign * .138, .291, .188], .038, ivory);
-    }
-    spike("Torso", [0, .308, -.101], [0, .446, -.222], .092, 0xba5136);
-    spike("Neck", [0, .415, -.083], [0, .545, -.19], .069, 0xc65b38);
-  },
+  // dragao_anciao: malha refeita inteira em dragonRemake.ts (os detalhes antigos não encaixam mais)
   lorde_demonio({ rock, gem, horn, spike }) {
     for (const { sign, bone } of sides) {
       horn("Head", [sign * .165, .732, -.078], [sign * .289, .849, -.103], [sign * .326, .986, -.151], .084, 0x6942a3);
