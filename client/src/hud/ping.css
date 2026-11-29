@@ -1,7 +1,7 @@
 /* Dono: C — Fuzy (HUD) — medidor de ping: embaixo do minimapa, alinhado à direita */
 #hud .ping {
   position: absolute;
-  top: calc(20px + var(--mm-size, 184px) + 10px); /* +4px da borda do minimapa */
+  top: calc(16px + var(--mm-size, 230px) + 44px); /* embaixo do minimapa e dos botões dele */
   right: 14px;
   padding: 1px 7px;
   border-radius: 8px;

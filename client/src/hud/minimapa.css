@@ -1,6 +1,7 @@
 /* Dono: C — Fuzy (HUD / mapa) — minimapa no canto + mapa grande (M) */
 #hud {
-  --mm-size: 184px;
+  /* acompanha a altura da tela, para não bater nos botões de baixo */
+  --mm-size: clamp(170px, 32vh, 250px);
 }
 
 /* nível e lista de jogadores ficam à esquerda do minimapa */
@@ -11,57 +12,62 @@
 
 .mm {
   position: absolute;
-  top: 20px;
+  top: 16px;
   right: 14px;
   width: var(--mm-size);
-  height: var(--mm-size);
-  border-radius: 14px;
-  overflow: hidden;
-  background: rgba(20, 16, 44, 0.78);
-  border: 2px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(0, 0, 0, 0.35);
   pointer-events: auto;
-  cursor: pointer;
   touch-action: none;
+}
+/* mapa redondo com aro dourado */
+.mm-face {
+  width: var(--mm-size);
+  height: var(--mm-size);
+  box-sizing: border-box;
+  padding: 4px;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #ffe9a3, #b8862b 45%, #6b4a14);
+  box-shadow: 0 0 0 3px rgba(10, 8, 24, 0.85), 0 8px 18px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
 }
 .mm-canvas {
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: 50%;
 }
-.mm-zoom {
-  position: absolute;
-  right: 5px;
-  bottom: 5px;
+.mm-bar {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
 }
-.mm-zoom button {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 7px;
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  background: rgba(20, 16, 44, 0.85);
+.mm-bar button {
+  height: 28px;
+  min-width: 32px;
+  padding: 0 8px;
+  border-radius: 14px;
+  border: 2px solid #b8862b;
+  background: rgba(20, 16, 44, 0.92);
   color: #fff;
   font-family: inherit;
-  font-size: 17px;
+  font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
-.mm-zoom button:hover {
-  background: rgba(60, 50, 120, 0.95);
+.mm-bar .mm-open {
+  font-size: 13px;
+  letter-spacing: 1px;
 }
-.mm-key {
-  position: absolute;
-  left: 6px;
-  bottom: 5px;
+.mm-open span {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.18);
   font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.45);
-  opacity: 0.85;
+}
+.mm-bar button:hover {
+  background: rgba(60, 50, 120, 0.95);
 }
 
 /* ---------- mapa grande ---------- */
@@ -156,14 +162,14 @@
 /* celular / tela pequena: minimapa menor, mapa grande com a legenda embaixo */
 @media (max-width: 900px), (pointer: coarse) {
   #hud {
-    --mm-size: 118px;
+    --mm-size: 140px;
   }
-  .mm-zoom button {
-    width: 22px;
-    height: 22px;
+  .mm-bar button {
+    height: 24px;
+    min-width: 28px;
     font-size: 15px;
   }
-  .mm-key {
+  .mm-bar .mm-open {
     display: none;
   }
 }
@@ -171,12 +177,12 @@
 @media (max-width: 600px) {
   #hud .lvl {
     right: 14px;
-    top: calc(var(--mm-size) + 26px);
+    top: calc(var(--mm-size) + 58px);
     font-size: 20px;
   }
   #hud .players {
     right: 14px;
-    top: calc(var(--mm-size) + 52px);
+    top: calc(var(--mm-size) + 84px);
   }
 }
 /* celular deitado (tela baixa): mapa e legenda lado a lado, legenda estreita */
