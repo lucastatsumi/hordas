@@ -49,6 +49,7 @@ export interface Player {
   cooldowns: Partial<Record<SpellId, number>>;
   equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado (soma nos stats)
   bag: ItemState[]; // mochila: não soma nos stats
+  gold: number; // ouro (moeda do mercado)
   orbAngle: number;
 }
 
@@ -82,7 +83,7 @@ export interface Enemy {
   hitDone: boolean; // investida já acertou alguém
 }
 
-// grupo de monstros parado num lugar do mapa; renasce depois de limpo
+// grupo de monstros parado num lugar do mapa
 export interface Camp {
   id: number;
   x: number;
@@ -91,8 +92,6 @@ export interface Camp {
   members: string[];
   elite: boolean; // o primeiro é um líder elite
   boss: string | null; // covil de chefe (tipo do chefe)
-  alive: number[]; // ids dos monstros vivos
-  respawnAt: number; // 0 = não está esperando
 }
 
 export interface Chest {
@@ -156,6 +155,9 @@ export interface World {
   fx: FxEvent[];
   notices: Notice[];
   elapsed: number;
+  phase: number; // fase da partida (sobe a cada chefe derrotado; ver phases.ts)
+  bossReleased: boolean; // o chefe da sala já apareceu
+  nextRoomAt: number; // quando trocar de sala (0 = não está trocando)
   spawnTimer: number;
   nextBossAt: number;
   bossCount: number;

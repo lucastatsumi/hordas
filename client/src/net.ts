@@ -79,6 +79,9 @@ export function onSnapshot(socket: GameSocket, cb: (s: Snapshot) => void) {
     }
     const snap = {
       elapsed: w.t,
+      phase: w.ph ?? 1,
+      mobsLeft: w.ml ?? 0,
+      nextRoomIn: w.nr ?? 0,
       players: w.p,
       boss: w.b,
       fx: w.fx,

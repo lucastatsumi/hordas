@@ -5,7 +5,8 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { SLOT_INFO, TICK_RATE, type ClientToServer, type EquipSlot, type HeroId, type InputState, type ServerToClient } from "../../shared/src/protocol";
 import { createWorld, toSnapshot } from "./game/world";
 import { createPlayer, updatePlayers } from "./game/players";
-import { updateEnemies, updateEnemyShots, updateSpawns } from "./game/enemies";
+import { updateEnemies, updateEnemyShots } from "./game/enemies";
+import { updatePhase } from "./game/phases";
 import { updateProjectiles, updateSpells } from "./game/spells";
 import { updatePickups } from "./game/progression";
 import { updateChests } from "./game/chests";
@@ -100,7 +101,7 @@ export class Room {
   equip(id: string, itemId: unknown, slot: unknown) {
     const p = this.world.players.get(id);
     if (!p || typeof itemId !== "number") return;
-    equipItem(p, itemId, isSlot(slot) ? slot : undefined);
+    if (!equipItem(p, itemId, isSlot(slot) ? slot : undefined)) this.world.notices.push({ playerId: id, text: "🔒 Sua classe não usa esse item!" });
   }
 
   unequip(id: string, slot: unknown) {
@@ -127,7 +128,7 @@ export class Room {
 
     w.elapsed += dt;
     updatePlayers(w, dt);
-    updateSpawns(w, dt);
+    updatePhase(w);
     updateEnemies(w, dt);
     updateEnemyShots(w, dt);
     updateSpells(w, dt);

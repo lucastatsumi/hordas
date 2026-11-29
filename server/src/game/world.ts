@@ -1,8 +1,7 @@
 // Dono: A — Herculano (rede)
 import { ULT_MAX, type Snapshot } from "../../../shared/src/protocol";
 import { orbPositions } from "./spells";
-import { createCamps } from "./enemies";
-import { createChests } from "./chests";
+import { buildRoom, mobsLeft } from "./phases";
 import type { Player, World } from "./types";
 
 // segundos até o 1º chefão. Para testar rápido: PRIMEIRO_CHEFE=10 npm run dev
@@ -22,14 +21,16 @@ export function createWorld(): World {
     fx: [],
     notices: [],
     elapsed: 0,
+    phase: 1,
+    bossReleased: false,
+    nextRoomAt: 0,
     spawnTimer: 1,
     nextBossAt: FIRST_BOSS_AT,
     bossCount: 0,
     nextId: () => id++,
   };
-  // RPG: o mapa já nasce com acampamentos de monstros, covis de chefe e baús
-  const taken = createCamps(world);
-  createChests(world, taken);
+  // a sala já nasce com acampamentos de monstros e baús (o chefe só aparece com tudo limpo: phases.ts)
+  buildRoom(world);
   return world;
 }
 
@@ -47,6 +48,9 @@ export function toSnapshot(world: World): Snapshot {
   const boss = world.enemies.find((e) => e.boss && e.state !== "idle" && e.state !== "return");
   return {
     elapsed: world.elapsed,
+    phase: world.phase,
+    mobsLeft: mobsLeft(world),
+    nextRoomIn: world.nextRoomAt > 0 ? Math.max(0, Math.ceil(world.nextRoomAt - world.elapsed)) : 0,
     players: players.map((p) => ({
       id: p.id,
       name: p.name,
@@ -64,6 +68,7 @@ export function toSnapshot(world: World): Snapshot {
       spells: p.spells,
       equipment: p.equipment,
       bag: p.bag,
+      gold: p.gold,
       ult: Math.min(ULT_MAX, Math.floor(p.ult)),
       ultActive: p.ultT > 0,
       dashReady: p.dashCd <= 0 ? 1 : 1 - p.dashCd / p.dashCdMax,

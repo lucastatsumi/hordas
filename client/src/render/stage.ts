@@ -15,6 +15,7 @@ import { createTerrain, terrainHeight, terrainTrails } from "../mapa/terreno";
 import { criarAtmosfera } from "../mapa/luz";
 import { addVegetacao, registrarLocal } from "../mapa/vegetacao";
 import { criarAmbiente } from "../mapa/ambiente";
+import { criarTemas } from "../mapa/tema";
 import { addMapFeature } from "../hud/mapFeatures";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
@@ -25,6 +26,7 @@ export const H = SCENE_HEIGHT;
 export interface Stage {
   follow(x: number, z: number): void;
   update(t: number): void;
+  setRoom(index: number): void; // troca o cenário (mapa/tema.ts)
 }
 
 export function createStage(scene: THREE.Scene): Stage {
@@ -46,7 +48,10 @@ export function createStage(scene: THREE.Scene): Stage {
 
   const ambiente = criarAmbiente(scene); // água, fogueiras, cristais e partículas (mapa/ambiente.ts)
 
+  const setRoom = criarTemas(scene); // depois de montar tudo: só o cenário muda de cor
+
   return {
+    setRoom,
     follow(x, z) {
       atmosfera.follow(x, z);
       ambiente.follow(x, z);

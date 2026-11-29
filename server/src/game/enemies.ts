@@ -1,13 +1,14 @@
 // Dono: B — Leo (gameplay: monstros, acampamentos e chefes)
 // RPG de ação: o mapa tem ACAMPAMENTOS de monstros espalhados por zonas (quanto mais longe do centro, mais perigoso).
 // Os monstros ficam parados/passeando, perseguem quem chega perto, AVISAM antes de atacar (dá para desviar)
-// e voltam para casa se você fugir. Acampamento limpo renasce depois de um tempo.
+// e voltam para casa se você fugir. Limpando todos, o chefe da sala aparece (phases.ts).
 //
 // Para criar um monstro novo: adicione em ENEMY_TYPES (com o ataque) e em ZONE_MONSTERS; avise C — Fuzy
 // (o modelo 3D vem de client/src/render/gltfModels.ts pelo `type`).
-import { PLAYER_RADIUS, WORLD } from "../../../shared/src/protocol";
+import { PLAYER_RADIUS, WORLD, roomIndex } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
 import { damagePlayer } from "./players";
+import { phaseMultipliers } from "./phases";
 import type { Camp, Enemy, Player, World } from "./types";
 
 // ---------- ataques ----------
@@ -83,8 +84,6 @@ const AGGRO = 290; // px: distância em que o monstro te nota
 const BOSS_AGGRO = 480;
 const LEASH = 650; // px longe de casa: desiste e volta
 const BOSS_LEASH = 900;
-const CAMP_RESPAWN = 90; // s depois de limpo
-const BOSS_RESPAWN = 300;
 const SAFE_RADIUS = 520; // área do acampamento dos jogadores (sem monstros)
 const CHARGE_SPEED = 620;
 const ROCK_RING_EVERY = 4.5;
@@ -118,6 +117,8 @@ export function spawnEnemy(
     radius *= 1.35;
     xpValue *= 4;
   }
+  const phase = phaseMultipliers(world.phase);
+  hp *= phase.hp;
   const e: Enemy = {
     id: world.nextId(),
     type,
@@ -126,7 +127,7 @@ export function spawnEnemy(
     hp,
     maxHp: hp,
     speed: t.speed,
-    damage: t.attack.damage * (opts.elite ? 1.4 : 1),
+    damage: t.attack.damage * (opts.elite ? 1.4 : 1) * phase.damage,
     xpValue,
     radius,
     slowTimer: 0,
@@ -151,23 +152,24 @@ export function spawnEnemy(
 }
 
 function fillCamp(world: World, camp: Camp) {
-  camp.alive = [];
-  if (camp.boss) {
-    const b = BOSSES.find((x) => x.type === camp.boss)!;
-    const e = spawnEnemy(world, b.type, camp.x, camp.y, { boss: b.name, campId: camp.id });
-    camp.alive.push(e.id);
-    return;
-  }
   camp.members.forEach((type, i) => {
     const a = (i / camp.members.length) * Math.PI * 2 + Math.random();
     const r = 30 + Math.random() * 50;
-    const e = spawnEnemy(world, type as EnemyType, camp.x + Math.cos(a) * r, camp.y + Math.sin(a) * r, {
+    spawnEnemy(world, type as EnemyType, camp.x + Math.cos(a) * r, camp.y + Math.sin(a) * r, {
       campId: camp.id,
       hpMult: ZONE_HP[camp.zone],
       elite: camp.elite && i === 0, // o líder do acampamento
     });
-    camp.alive.push(e.id);
   });
+}
+
+// o chefe da sala (um por fase, em rodízio) nasce no covil dele. Devolve o nome
+export function spawnPhaseBoss(world: World) {
+  const b = BOSSES[roomIndex(world.phase)];
+  const camp: Camp = { id: world.nextId(), x: b.x, y: b.y, zone: 3, members: [], elite: false, boss: b.type };
+  world.camps.push(camp);
+  spawnEnemy(world, b.type, b.x, b.y, { boss: b.name, campId: camp.id });
+  return b.name;
 }
 
 // monta os acampamentos no começo da partida (o mapa é sorteado, mas com as mesmas regras)
@@ -189,40 +191,13 @@ export function createCamps(world: World) {
       const big = def(main).radius >= 20;
       const count = big ? 1 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 3);
       const members: EnemyType[] = Array.from({ length: count }, (_, i) => (i === count - 1 && Math.random() < 0.5 ? helper : main));
-      const camp: Camp = { id: world.nextId(), x, y, zone, members, elite: Math.random() < 0.25 + zone * 0.1, boss: null, alive: [], respawnAt: 0 };
+      const camp: Camp = { id: world.nextId(), x, y, zone, members, elite: Math.random() < 0.25 + zone * 0.1, boss: null };
       world.camps.push(camp);
       fillCamp(world, camp);
       made++;
     }
   }
-  for (const b of BOSSES) {
-    const camp: Camp = { id: world.nextId(), x: b.x, y: b.y, zone: 3, members: [], elite: false, boss: b.type, alive: [], respawnAt: 0 };
-    world.camps.push(camp);
-    fillCamp(world, camp);
-  }
   return taken;
-}
-
-// acampamento limpo renasce depois de um tempo, se não tiver ninguém olhando
-export function updateCamps(world: World) {
-  const alive = alivePlayers(world);
-  const living = new Set(world.enemies.map((e) => e.id));
-  for (const camp of world.camps) {
-    camp.alive = camp.alive.filter((id) => living.has(id));
-    if (camp.alive.length > 0) continue;
-    if (camp.respawnAt === 0) {
-      camp.respawnAt = world.elapsed + (camp.boss ? BOSS_RESPAWN : CAMP_RESPAWN);
-      if (camp.boss) {
-        const b = BOSSES.find((x) => x.type === camp.boss)!;
-        world.notices.push({ playerId: "*", text: `🏆 ${b.name} foi derrotado! Volta em ${BOSS_RESPAWN / 60} min.`, rarity: "lendario" });
-      }
-      continue;
-    }
-    if (world.elapsed < camp.respawnAt) continue;
-    if (alive.some((p) => dist(p.x, p.y, camp.x, camp.y) < 600)) continue;
-    camp.respawnAt = 0;
-    fillCamp(world, camp);
-  }
 }
 
 // ---------- IA ----------
@@ -307,7 +282,7 @@ function bossExtras(world: World, e: Enemy, dt: number) {
   } else {
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2 + Math.random() * 0.3;
-      shootAt(world, e, e.x + Math.cos(a), e.y + Math.sin(a), "pedra", 270, 14);
+      shootAt(world, e, e.x + Math.cos(a), e.y + Math.sin(a), "pedra", 270, 14 * phaseMultipliers(world.phase).damage);
     }
   }
 }
@@ -457,9 +432,4 @@ export function removeDeadEnemies(world: World, onDeath: (e: Enemy) => void) {
     return false;
   });
   for (const e of dead) onDeath(e); // depois do filter: onDeath pode criar inimigos novos
-}
-
-// mantida para quem chamava (room.ts): agora o mundo é fixo, então só cuida dos acampamentos
-export function updateSpawns(world: World, _dt: number) {
-  updateCamps(world);
 }

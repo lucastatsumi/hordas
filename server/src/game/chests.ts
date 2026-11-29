@@ -11,10 +11,10 @@ const RESPAWN = 150; // s
 const COUNT_BY_ZONE = [0, 7, 7, 6];
 
 // tier = zona: 1 madeira, 2 reforçado, 3 dourado
-const LOOT: Record<1 | 2 | 3, { items: number; min: Rarity; gems: number; potion: number }> = {
-  1: { items: 1, min: "comum", gems: 4, potion: 0.6 },
-  2: { items: 2, min: "incomum", gems: 6, potion: 0.5 },
-  3: { items: 3, min: "raro", gems: 8, potion: 0.4 },
+const LOOT: Record<1 | 2 | 3, { items: number; min: Rarity; gems: number; potion: number; gold: number }> = {
+  1: { items: 1, min: "comum", gems: 4, potion: 0.6, gold: 15 },
+  2: { items: 2, min: "incomum", gems: 6, potion: 0.5, gold: 35 },
+  3: { items: 3, min: "raro", gems: 8, potion: 0.4, gold: 80 },
 };
 
 export function createChests(world: World, avoid: [number, number][]) {
@@ -46,7 +46,9 @@ function openChest(world: World, c: Chest, who: string) {
   if (Math.random() < loot.potion) world.drops.push({ id: world.nextId(), kind: "pocao", x: spread(c.x, 80), y: spread(c.y, 80) });
   world.fx.push({ kind: "bau", x: Math.round(c.x), y: Math.round(c.y), radius: 60 + c.tier * 20 });
   const name = c.tier === 3 ? "um baú dourado" : c.tier === 2 ? "um baú reforçado" : "um baú";
-  world.notices.push({ playerId: who, text: `🗝️ Você abriu ${name}!` });
+  const opener = world.players.get(who);
+  if (opener) opener.gold += loot.gold; // o ouro vai direto para quem abriu
+  world.notices.push({ playerId: who, text: `🗝️ Você abriu ${name}! 🪙 +${loot.gold}` });
 }
 
 export function updateChests(world: World) {

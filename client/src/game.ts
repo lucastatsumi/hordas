@@ -13,6 +13,7 @@ import {
   type PlayerState,
   type ProjectileState,
   type Snapshot,
+  roomIndex,
 } from "../../shared/src/protocol";
 import { connect, getPlayerName, onSnapshot, trackLatency, type LatencyMeter } from "./net";
 import { INTERP_DELAY_MS, Interp, Predictor } from "./interp";
@@ -178,6 +179,7 @@ export class Game {
   private applySnapshot(s: Snapshot) {
     const prevMe = this.snapshot?.players.find((p) => p.id === this.myId);
     this.snapshot = s;
+    this.stage.setRoom(roomIndex(s.phase)); // barato: só atualiza cores e luzes
 
     this.sync(
       this.players,

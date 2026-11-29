@@ -31,6 +31,9 @@ export interface WireDelta {
 export interface WireSnapshot {
   full?: 1; // 1 = recomece do zero (primeiro envio): esqueça o que tinha
   t: number; // elapsed
+  ph?: number; // fase da partida (sem o campo = 1)
+  ml?: number; // monstros que faltam
+  nr?: number; // s até a próxima sala
   st: number; // relógio do servidor (Date.now()) na hora do envio: o cliente mede a idade do snapshot
   p: PlayerState[]; // jogadores (os outros vêm sem mochila/equipamento — só o seu vem completo)
   b: BossState | null;

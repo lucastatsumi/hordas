@@ -26,7 +26,7 @@ const DASH_COOLDOWN = 2.2; // reduzido pela Recarga
 const ULT_PASSIVE_PER_SECOND = 0.8;
 const RESPAWN_TIME = 6; // RPG: quem cai renasce no acampamento (não perde nada)
 
-function spawnPosition() {
+export function spawnPosition() {
   const x = WORLD.width / 2;
   const y = WORLD.height / 2;
   for (let i = 0; i < 8; i++) {
@@ -81,6 +81,7 @@ export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HE
     cooldowns: {},
     equipment: {},
     bag: [],
+    gold: 0,
     orbAngle: 0,
   };
 }

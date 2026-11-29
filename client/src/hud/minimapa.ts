@@ -4,7 +4,7 @@
 // O mapa fica sempre com o NORTE PARA CIMA (a câmera gira livre na 3ª pessoa; um mapa girando confundiria).
 // A seta é para onde você anda e o leque claro é para onde a câmera olha.
 import "./minimapa.css";
-import { WORLD, type ChestState, type EnemyState, type PlayerState, type Snapshot } from "../../../shared/src/protocol";
+import { WORLD, roomIndex, type ChestState, type EnemyState, type PlayerState, type Snapshot } from "../../../shared/src/protocol";
 import { mapFeatures, mapFeaturesVersion } from "./mapFeatures";
 
 // ---------- coisas fixas do mapa (o snapshot não traz; mesmas regras do servidor) ----------
@@ -329,6 +329,7 @@ export class Minimap {
   private open = false;
   private lastDraw = 0;
   private camps = new CampTracker();
+  private phase = 1;
   // direção em que eu ando (calculada pelo movimento entre snapshots)
   private heading = -Math.PI / 2;
   private lastPos: { x: number; y: number } | null = null;
@@ -440,6 +441,11 @@ export class Minimap {
       this.baseVersion = mapFeaturesVersion();
     }
     const me = s?.players.find((p) => p.id === this.myId) ?? null;
+    // sala nova: esquece os acampamentos da anterior
+    if (s && s.phase !== this.phase) {
+      this.phase = s.phase;
+      this.camps = new CampTracker();
+    }
     if (s) this.camps.update(s.enemies, s.players.filter((p) => p.alive), performance.now());
     if (me) {
       if (this.lastPos) {
@@ -565,12 +571,14 @@ export class Minimap {
       if (!inView(camp.x, camp.y)) continue;
       drawCamp(ctx, toX(camp.x), toY(camp.y), 5.5 * u, camp.alive === 0, camp.elite);
     }
-    for (const l of LAIRS) {
-      if (!inView(l.x, l.y)) continue;
+    // só o covil do chefe desta fase (LAIRS está na mesma ordem dos chefes do servidor)
+    const l = LAIRS[roomIndex(s?.phase ?? 1)];
+    if (inView(l.x, l.y)) {
       // chefe em casa? (ele aparece no snapshot como monstro boss perto do covil)
-      const alive = !s || s.enemies.some((e) => e.boss && Math.hypot(e.x - l.x, e.y - l.y) < 700);
+      const alive = !!s && s.enemies.some((e) => e.boss && Math.hypot(e.x - l.x, e.y - l.y) < 700);
+      const status = alive ? "" : s?.mobsLeft ? " (bloqueado)" : " (derrotado)";
       drawLair(ctx, toX(l.x), toY(l.y), 9 * u, alive);
-      if (labels) drawLabel(ctx, alive ? l.name : `${l.name} (derrotado)`, toX(l.x), toY(l.y) - 11 * u, 11 * u, alive ? "#ffcc80" : "#bbb");
+      if (labels) drawLabel(ctx, l.name + status, toX(l.x), toY(l.y) - 11 * u, 11 * u, alive ? "#ffcc80" : "#bbb");
     }
     for (const ch of s?.chests ?? []) {
       if (ch.open || !inView(ch.x, ch.y)) continue;

@@ -71,7 +71,7 @@ export class TickPayload {
       const lite: PlayerState = { ...p, equipment: {}, bag: [] };
       this.playersLite.set(p.id, JSON.stringify(lite));
     }
-    this.head = `"t":${JSON.stringify(snap.elapsed)},"b":${JSON.stringify(snap.boss)},"fx":${JSON.stringify(snap.fx)}`;
+    this.head = `"t":${JSON.stringify(snap.elapsed)},"ph":${snap.phase},"ml":${snap.mobsLeft},"nr":${snap.nextRoomIn},"b":${JSON.stringify(snap.boss)},"fx":${JSON.stringify(snap.fx)}`;
   }
 
   /** Monta a mensagem para um cliente e atualiza o que ele já sabe. */

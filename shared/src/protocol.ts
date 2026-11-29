@@ -144,14 +144,21 @@ export const SLOT_INFO: Record<EquipSlot, { label: string; icon: string; accepts
   anel2: { label: "Anel 2", icon: "💍", accepts: "anel" },
 };
 
-export const BAG_SIZE = 24;
+export const BAG_SIZE = 60;
+
+// salas das fases, em rodízio: nome e cenário (client/src/mapa/tema.ts na mesma ordem). Cada uma tem um chefe.
+export const ROOMS = ["Floresta", "Deserto", "Neve", "Terras Sombrias"] as const;
+export const roomIndex = (phase: number) => (phase - 1) % ROOMS.length;
+
+// item com classe só pode ser equipado por ela; sem classe, serve para todos
+export const canEquip = (hero: HeroId, item: { cls?: HeroClass }) => !item.cls || item.cls === heroClass(hero);
 
 export interface ItemState {
   id: number;
   name: string;
   slot: ItemSlot;
   model?: string; // modelo 3D (client/public/models/items/<model>.glb) para o chão e o ícone
-  cls?: HeroClass; // classe ideal: equipado por ela, os bônus valem +25%
+  cls?: HeroClass; // só essa classe pode equipar (e os bônus valem +25%)
   rarity: Rarity;
   bonuses: Partial<Stats>;
 }
@@ -173,6 +180,7 @@ export interface PlayerState {
   spells: Partial<Record<SpellId, number>>;
   equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado
   bag: ItemState[]; // mochila (até BAG_SIZE)
+  gold: number; // ouro (moeda do mercado)
   ult: number; // carga da super magia (0..ULT_MAX)
   ultActive: boolean;
   dashReady: number; // 0..1 (1 = pronto)
@@ -269,6 +277,9 @@ export interface Notice {
 
 export interface Snapshot {
   elapsed: number; // segundos desde o começo da rodada
+  phase: number; // fase da partida (1, 2, 3...): sobe a cada chefe derrotado
+  mobsLeft: number; // monstros que faltam para o chefe aparecer
+  nextRoomIn: number; // s até a troca de sala (0 = não está trocando)
   players: PlayerState[];
   enemies: EnemyState[];
   projectiles: ProjectileState[];

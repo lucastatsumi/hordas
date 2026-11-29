@@ -440,7 +440,7 @@
   position: absolute;
   top: 66px;
   right: 16px;
-  width: min(380px, calc(100vw - 32px));
+  width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 200px);
   overflow-y: auto;
   background: rgba(20, 16, 44, 0.86);
@@ -519,8 +519,15 @@
 }
 .inv-bag {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(10, 1fr);
   gap: 5px;
+}
+.inv-cell.locked {
+  opacity: 0.4;
+}
+.inv-actions button:disabled {
+  background: #555;
+  cursor: not-allowed;
 }
 .inv-cell {
   --c: rgba(255, 255, 255, 0.12);

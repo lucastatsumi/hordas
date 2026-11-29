@@ -2,8 +2,9 @@
 import { MAX_SPELL_LEVEL, RARITY_INFO, SPELL_INFO, formatBonuses, type Rarity, type SpellId } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
 import { pickupItem, rollItem } from "./items";
-import { spawnEnemy } from "./enemies";
+import { spawnEnemy, zoneAt } from "./enemies";
 import { addUltCharge } from "./players";
+import { completePhase, phaseMultipliers } from "./phases";
 import type { Enemy, Player, World } from "./types";
 
 const ULT_PER_KILL = 1.3;
@@ -14,6 +15,24 @@ const ITEM_DROP_CHANCE = 0.035;
 const POTION_DROP_CHANCE = 0.03;
 const POTION_HEAL = 30;
 const MAX_DROPS = 80;
+
+// ouro por monstro: depende da zona onde ele morre (quanto mais longe do centro, mais vale)
+const GOLD_BY_ZONE = [1, 1, 2, 4];
+const GOLD_ELITE_MULT = 8;
+const GOLD_BOSS = 150;
+const GOLD_RANGE = 700; // px: só ganha quem está perto da luta (parado no acampamento não ganha)
+
+// cada jogador vivo e perto recebe o valor inteiro (é coop: não precisa disputar)
+function rewardGold(world: World, e: Enemy) {
+  const base = GOLD_BY_ZONE[zoneAt(e.x, e.y)];
+  const normal = e.boss ? GOLD_BOSS : e.elite ? base * GOLD_ELITE_MULT : base;
+  const amount = Math.round(normal * phaseMultipliers(world.phase).gold);
+  for (const p of alivePlayers(world)) {
+    if (Math.hypot(p.x - e.x, p.y - e.y) > GOLD_RANGE) continue;
+    p.gold += amount;
+    if (e.boss) world.notices.push({ playerId: p.id, text: `🪙 +${amount} de ouro pelo chefe!` });
+  }
+}
 
 export function dropGem(world: World, x: number, y: number, value: number) {
   world.gems.push({ id: world.nextId(), x, y, value });
@@ -28,6 +47,7 @@ export function dropItem(world: World, x: number, y: number, minRarity: Rarity =
 export function onEnemyKilled(world: World, e: Enemy) {
   // todos os jogadores carregam a super magia (é coop!)
   for (const p of world.players.values()) if (p.alive) addUltCharge(p, e.boss ? 60 : e.elite ? 6 : ULT_PER_KILL);
+  rewardGold(world, e);
 
   if (e.boss) {
     for (let i = 0; i < 12; i++) dropGem(world, spread(e.x, 160), spread(e.y, 160), 6);
@@ -35,6 +55,7 @@ export function onEnemyKilled(world: World, e: Enemy) {
     dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico");
     dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico");
     world.drops.push({ id: world.nextId(), kind: "pocao", x: spread(e.x, 80), y: spread(e.y, 80) });
+    completePhase(world); // começa a contagem para a próxima sala
     return;
   }
 

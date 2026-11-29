@@ -5,6 +5,9 @@ import {
   CLASS_INFO,
   HERO_KITS,
   heroClass,
+  canEquip,
+  ROOMS,
+  roomIndex,
   EQUIP_SLOTS,
   MAX_SPELL_LEVEL,
   SLOT_INFO,
@@ -191,7 +194,7 @@ export class Hud {
     const r = RARITY_INFO[it.rarity];
     const where = slotOf(it).label.replace(" 1", "");
     const mine = this.me && it.cls && it.cls === heroClass(this.me.hero);
-    const cls = it.cls ? `<small class="${mine ? "cls-ok" : "cls"}">${mine ? "⭐ Ideal para você: +25% nos bônus" : `Ideal para ${CLASS_INFO[it.cls].name}`}</small>` : "";
+    const cls = it.cls ? `<small class="${mine ? "cls-ok" : "cls"}">${mine ? "⭐ Da sua classe: +25% nos bônus" : `🔒 Só ${CLASS_INFO[it.cls].name}`}</small>` : "";
     const img = itemIcon(it.model);
     return `<div class="item" style="--c:${r.css}">${img ? `<img class="item-img" src="${img}" alt="">` : ""}<b>${esc(it.name)}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small>${cls}</div>`;
   }
@@ -224,7 +227,8 @@ export class Hud {
       const it = me.bag[i];
       if (!it) return `<div class="inv-cell"></div>`;
       const sel = cur && "itemId" in cur && cur.itemId === it.id ? " sel" : "";
-      return `<button type="button" class="inv-cell full${sel}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(it.name)}">${iconHtml(it)}</button>`;
+      const locked = canEquip(me.hero, it) ? "" : " locked";
+      return `<button type="button" class="inv-cell full${sel}${locked}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(it.name)}">${iconHtml(it)}</button>`;
     }).join("");
 
     let detail = `<div class="empty">Clique num item para ver detalhes. Duplo clique equipa / desequipa.</div>`;
@@ -237,7 +241,7 @@ export class Hud {
       const it = me.bag.find((b) => b.id === cur.itemId);
       if (it) {
         const current = me.equipment[targetSlot(me, it)];
-        detail = `${this.itemCard(it)}${this.compare(it, current)}<div class="inv-actions"><button type="button" data-action="equip">${current ? "Trocar" : "Equipar"}</button><button type="button" class="danger" data-action="discard">Descartar</button></div>`;
+        detail = `${this.itemCard(it)}${this.compare(it, current)}<div class="inv-actions"><button type="button" data-action="equip"${canEquip(me.hero, it) ? "" : " disabled"}>${!canEquip(me.hero, it) ? "🔒 Bloqueado" : current ? "Trocar" : "Equipar"}</button><button type="button" class="danger" data-action="discard">Descartar</button></div>`;
       } else {
         this.selected = null;
       }
@@ -292,8 +296,9 @@ export class Hud {
     }
     const mm = Math.floor(s.elapsed / 60);
     const ss = Math.floor(s.elapsed % 60).toString().padStart(2, "0");
-    this.set(".timer", "text", `${mm}:${ss}`);
-    this.set(".lvl", "text", `NÍVEL ${me.level}`);
+    const goal = s.nextRoomIn ? `🚪 Próxima sala em ${s.nextRoomIn} s` : s.mobsLeft ? `👹 Faltam ${s.mobsLeft}` : "👑 Chefe liberado!";
+    this.set(".timer", "text", `FASE ${s.phase} · ${ROOMS[roomIndex(s.phase)]} · ${goal} · ${mm}:${ss}`);
+    this.set(".lvl", "text", `🪙 ${me.gold ?? 0} · NÍVEL ${me.level}`);
     this.set(".xp-fill", "width", `${(me.xp / me.xpToNext) * 100}%`);
     this.set(".hp-fill", "width", `${(me.hp / me.maxHp) * 100}%`);
     this.set(".hp-text", "text", `${Math.ceil(me.hp)} / ${Math.round(me.maxHp)}`);

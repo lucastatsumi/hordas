@@ -4,6 +4,7 @@ import {
   BAG_SIZE,
   RARITY_INFO,
   SLOT_INFO,
+  canEquip,
   heroClass,
   type EquipSlot,
   type HeroClass,
@@ -15,7 +16,8 @@ import {
 } from "../../../shared/src/protocol";
 import type { Player, World } from "./types";
 
-// model = arquivo em client/public/models/items (aparece no chão e no inventário). cls = classe ideal (+25% nos bônus)
+// model = arquivo em client/public/models/items (aparece no chão e no inventário).
+// cls = única classe que pode equipar (+25% nos bônus). Sem cls, todos usam.
 const ITEM_BASES: { name: string; slot: ItemSlot; stat: StatKey; base: number; model?: string; cls?: HeroClass }[] = [
   // armas de guerreiro
   { name: "Espada Curta", slot: "arma", stat: "power", base: 10, model: "sword_1handed", cls: "guerreiro" },
@@ -36,7 +38,7 @@ const ITEM_BASES: { name: string; slot: ItemSlot; stat: StatKey; base: number; m
   { name: "Escudo Redondo", slot: "secundaria", stat: "armor", base: 5, model: "shield_round", cls: "guerreiro" },
   { name: "Escudo de Brasão", slot: "secundaria", stat: "armor", base: 6, model: "shield_badge_color", cls: "guerreiro" },
   { name: "Escudo Espinhoso", slot: "secundaria", stat: "power", base: 7, model: "shield_spikes", cls: "guerreiro" },
-  { name: "Escudo Celta", slot: "secundaria", stat: "maxHp", base: 14, model: "shield_celtic" },
+  { name: "Escudo Celta", slot: "secundaria", stat: "maxHp", base: 14, model: "shield_celtic", cls: "guerreiro" },
   { name: "Grimório Veloz", slot: "secundaria", stat: "haste", base: 7, model: "spellbook_closed", cls: "mago" },
   { name: "Aljava", slot: "secundaria", stat: "crit", base: 3, model: "quiver", cls: "ladino" },
   // armaduras e acessórios (servem para todos)
@@ -108,10 +110,10 @@ function defaultSlot(p: Player, item: ItemState): EquipSlot {
 
 export type PickupResult = "equipado" | "mochila" | "cheia";
 
-// Item pego do chão: equipa se o lugar estiver vazio, senão vai para a mochila
+// Item pego do chão: equipa se o lugar estiver vazio (e a classe puder usar), senão vai para a mochila
 export function pickupItem(p: Player, item: ItemState): PickupResult {
   const slot = defaultSlot(p, item);
-  if (!p.equipment[slot]) {
+  if (!p.equipment[slot] && canEquip(p.hero, item)) {
     p.equipment[slot] = item;
     applyBonuses(p, item, 1);
     if (item.bonuses.maxHp) p.hp += item.bonuses.maxHp * classBonus(p, item); // cura só ao pegar (não dá para repetir trocando)
@@ -123,10 +125,12 @@ export function pickupItem(p: Player, item: ItemState): PickupResult {
 }
 
 // Da mochila para o corpo. Se já tiver algo no lugar, troca (o antigo volta para a mochila)
-export function equipItem(p: Player, itemId: number, slot?: EquipSlot) {
+// Retorna false se a classe do herói não puder usar o item
+export function equipItem(p: Player, itemId: number, slot?: EquipSlot): boolean {
   const index = p.bag.findIndex((it) => it.id === itemId);
-  if (index < 0) return;
+  if (index < 0) return true;
   const item = p.bag[index];
+  if (!canEquip(p.hero, item)) return false;
   const target = slot && SLOT_INFO[slot]?.accepts === item.slot ? slot : defaultSlot(p, item);
   const old = p.equipment[target];
   if (old) {
@@ -137,6 +141,7 @@ export function equipItem(p: Player, itemId: number, slot?: EquipSlot) {
   }
   p.equipment[target] = item;
   applyBonuses(p, item, 1);
+  return true;
 }
 
 // Do corpo para a mochila. Retorna false se a mochila estiver cheia
