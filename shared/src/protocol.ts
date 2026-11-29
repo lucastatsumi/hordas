@@ -289,6 +289,9 @@ export interface ClientToServer {
   equip: (itemId: number, slot?: EquipSlot) => void; // da mochila para o corpo (troca se ocupado)
   unequip: (slot: EquipSlot) => void; // do corpo para a mochila
   discard: (itemId: number) => void; // joga fora um item da mochila
+  // medidor de ping (só diagnóstico): o servidor chama `ack` na hora e o cliente mede o tempo de ida e volta.
+  // O nome não é "ping" porque ping/pong são do próprio Engine.io.
+  latency: (clientTime: number, ack: () => void) => void;
 }
 
 // Eventos que o SERVIDOR manda para o CLIENTE

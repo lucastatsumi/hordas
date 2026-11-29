@@ -82,6 +82,10 @@ io.on("connection", (socket) => {
   socket.on("equip", (itemId, slot) => room.equip(socket.id, itemId, slot));
   socket.on("unequip", (slot) => room.unequip(socket.id, slot));
   socket.on("discard", (itemId) => room.discard(socket.id, itemId));
+  // medidor de ping: responde na hora (o cliente mede o tempo de ida e volta)
+  socket.on("latency", (_clientTime, ack) => {
+    if (typeof ack === "function") ack();
+  });
 
   socket.on("disconnect", () => {
     room.removePlayer(socket.id);
