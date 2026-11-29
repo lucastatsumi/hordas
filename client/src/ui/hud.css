@@ -648,6 +648,10 @@
   display: block;
   clear: both;
 }
+.item small.weapon-ult {
+  display: block;
+  color: #ffe066;
+}
 .item small.passive {
   display: block;
   color: #ff8fa3;

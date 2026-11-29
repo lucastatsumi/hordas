@@ -164,6 +164,23 @@ export const ULT_INFO: Record<HeroClass, { name: string; icon: string; desc: str
   arqueiro: { name: "Chuva de Flechas", icon: "🏹", desc: "Flechas caem numa área na direção da mira" },
 };
 
+// super (R) de cada tipo de arma (chave = modelo do item). Sem arma, vale a super da classe (ULT_INFO)
+export const WEAPON_ULTS: Record<string, { name: string; icon: string; desc: string }> = {
+  sword_1handed: { name: "Corte Giratório", icon: "🌪️", desc: "Gira a espada, cortando em volta" },
+  sword_2handed: { name: "Lâmina Colossal", icon: "🗡️", desc: "Três cortes enormes à frente" },
+  axe_1handed: { name: "Fúria Sangrenta", icon: "🩸", desc: "Golpes frenéticos em volta que curam você" },
+  axe_2handed: { name: "Guilhotina", icon: "🪓", desc: "Dois golpes devastadores em volta" },
+  hammer: { name: "Terremoto", icon: "🌋", desc: "Três pancadas no chão que empurram" },
+  spear: { name: "Mil Estocadas", icon: "🔱", desc: "Estocadas rápidas em linha, na direção da mira" },
+  staff: { name: "Chuva de Meteoros", icon: "☄️", desc: "Meteoros caem nos inimigos" },
+  wand: { name: "Tempestade Arcana", icon: "⚡", desc: "Raios acertam inimigos um atrás do outro" },
+  scythe: { name: "Ceifa das Almas", icon: "💀", desc: "Explosões sombrias onde você mirar, que curam você" },
+  dagger: { name: "Chuva de Adagas", icon: "🔪", desc: "Rajadas de adagas em todas as direções" },
+  wooden_bow: { name: "Chuva de Flechas", icon: "🏹", desc: "Flechas caem numa área na direção da mira" },
+  crossbow_1handed: { name: "Rajada de Virotes", icon: "🎯", desc: "Virotes perfurantes em sequência, seguindo a mira" },
+};
+export const ultInfo = (cls: HeroClass, weapon?: string) => (weapon ? WEAPON_ULTS[weapon] : undefined) ?? ULT_INFO[cls];
+
 export interface InputState {
   up: boolean;
   down: boolean;

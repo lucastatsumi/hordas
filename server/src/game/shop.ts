@@ -13,6 +13,7 @@ import {
   type ItemState,
 } from "../../../shared/src/protocol";
 import { rollItem } from "./items";
+import { MYTHICS, buildMythic } from "./mythics";
 import type { Player, World } from "./types";
 
 // quantos itens de cada grupo ficam à venda (undefined = serve para todas as classes)
@@ -20,7 +21,7 @@ const STOCK: (HeroClass | undefined)[] = ["guerreiro", "mago", "ladino", "arquei
   (cls) => Array<HeroClass | undefined>(3).fill(cls as HeroClass | undefined),
 );
 
-// o mercador não vende lendário (esses só caindo de monstro e baú)
+// o mercador não vende lendário (esses só caindo de monstro e baú), mas vende os míticos, bem caros
 function stockItem(world: World, cls: HeroClass | undefined): ItemState {
   let item = rollItem(world, "comum", world.shopLevel);
   for (let i = 0; i < 400 && (item.cls !== cls || item.rarity === "lendario"); i++) item = rollItem(world, "comum", world.shopLevel);
@@ -32,7 +33,7 @@ const topLevel = (world: World) => Math.max(1, ...[...world.players.values()].ma
 // os materiais da loja acompanham o maior nível de quem está jogando
 export function makeStock(world: World) {
   world.shopLevel = topLevel(world);
-  return STOCK.map((cls) => stockItem(world, cls));
+  return [...STOCK.map((cls) => stockItem(world, cls)), ...MYTHICS.map((m) => buildMythic(m.passive))];
 }
 
 // alguém liberou um material novo: a loja renova a mercadoria
@@ -55,7 +56,7 @@ export function buyItem(world: World, p: Player, itemId: number): string {
   if (p.bag.length >= BAG_SIZE) return "🎒 Mochila cheia!";
   p.gold -= price;
   p.bag.push(item); // vai para a mochila: equipar é com o jogador
-  world.shop[index] = stockItem(world, item.cls); // repõe a prateleira
+  world.shop[index] = item.passive ? buildMythic(item.passive) : stockItem(world, item.cls); // repõe a prateleira
   return `🛒 Comprou ${item.name} por 🪙 ${price}`;
 }
 

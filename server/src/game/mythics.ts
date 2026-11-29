@@ -1,5 +1,6 @@
 // Dono: B — Leo (gameplay: itens míticos)
-// Dois por classe, cada um com uma passiva única (PASSIVES em protocol.ts). Só caem de chefe.
+// Dois por classe, cada um com uma passiva única (PASSIVES em protocol.ts). Caem de chefe ou são
+// comprados no mercador por um preço alto.
 // Os efeitos das passivas ficam onde a ação acontece: spells.ts (dano), players.ts (apanhar) e heroes.ts (ataques).
 import { MYTHIC_LEVEL, type HeroClass, type ItemSlot, type ItemState, type PassiveId, type Stats } from "../../../shared/src/protocol";
 import { nextItemId } from "./itemId";
@@ -16,9 +17,15 @@ export const MYTHICS: { name: string; cls: HeroClass; slot: ItemSlot; model: str
   { name: "Aljava Infernal", cls: "arqueiro", slot: "secundaria", model: "quiver", passive: "explosiva", bonuses: { crit: 18, haste: 30 } },
 ];
 
+// um mítico qualquer daquela classe
 export function makeMythic(cls: HeroClass): ItemState {
   const options = MYTHICS.filter((m) => m.cls === cls);
-  const m = options[Math.floor(Math.random() * options.length)];
+  return buildMythic(options[Math.floor(Math.random() * options.length)].passive);
+}
+
+// o mítico que tem essa passiva
+export function buildMythic(passive: PassiveId): ItemState {
+  const m = MYTHICS.find((x) => x.passive === passive)!;
   return {
     id: nextItemId(),
     name: m.name,

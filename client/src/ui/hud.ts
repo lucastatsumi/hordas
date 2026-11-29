@@ -17,7 +17,8 @@ import {
   equipLock,
   PASSIVES,
   STAT_INFO,
-  ULT_INFO,
+  ultInfo,
+  WEAPON_ULTS,
   ULT_MAX,
   formatBonuses,
   type EquipSlot,
@@ -54,9 +55,12 @@ export function iconHtml(it: ItemState) {
   return url ? `<img class="ico-img" src="${url}" alt="">` : slotOf(it).icon;
 }
 
-// passiva dos itens míticos
-export const passiveHtml = (it: ItemState) =>
-  it.passive ? `<small class="passive">✨ ${PASSIVES[it.passive].name}: ${PASSIVES[it.passive].desc}</small>` : "";
+// o que o item tem de especial: a super (R) das armas e a passiva dos míticos
+export const passiveHtml = (it: ItemState) => {
+  const ult = it.slot === "arma" && it.model ? WEAPON_ULTS[it.model] : undefined;
+  const r = ult ? `<small class="weapon-ult">${ult.icon} R: ${ult.name}</small>` : "";
+  return r + (it.passive ? `<small class="passive">✨ ${PASSIVES[it.passive].name}: ${PASSIVES[it.passive].desc}</small>` : "");
+};
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -339,7 +343,7 @@ export class Hud {
 
     // habilidades Q/E do kit do herói
     const kit = HERO_KITS[heroClass(me.hero)];
-    const ult = ULT_INFO[heroClass(me.hero)];
+    const ult = ultInfo(heroClass(me.hero), me.held.arma?.model); // a super muda com a arma
     this.set(".ult-icon", "text", ult.icon);
     this.q(".ult").title = `${ult.name}: ${ult.desc}`;
     this.set(".ab-q .ab-icon", "text", kit.q.icon);

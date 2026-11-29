@@ -32,17 +32,19 @@ const FLECHA = { range: 520, speed: 760, damage: 10 };
 const PERFURANTE = { speed: 900, life: 0.75, damage: 28 };
 const LEQUE = { count: 5, spread: 0.7, speed: 760, life: 0.65, damage: 14 };
 
-// super (R) de cada classe: dura `time` segundos e bate a cada `every`
-const ULTS: Record<HeroClass, { time: number; every: number; invuln: number; radius: number }> = {
-  guerreiro: { time: 1.5, every: 0.5, invuln: 1.5, radius: 190 }, // Terremoto
-  ladino: { time: 3, every: 0.25, invuln: 1, radius: ADAGA_ALCANCE }, // Chuva de Adagas
-  mago: { time: 3, every: 0.09, invuln: 1, radius: 450 }, // Chuva de Meteoros
-  arqueiro: { time: 3, every: 0.1, invuln: 1, radius: 200 }, // Chuva de Flechas
-};
+// números das supers (R); a duração e o ritmo de cada uma ficam em ULTS, mais abaixo
 const TERREMOTO = { damage: 65, push: 60 };
+const GIRATORIO = { damage: 22, push: 20 };
+const COLOSSAL = { damage: 75, arc: Math.PI * 0.8, push: 40 };
+const FURIA = { damage: 18, heal: 1.5, maxHeal: 6 };
+const GUILHOTINA = { damage: 130, push: 50 };
+const ESTOCADA = { damage: 28, width: 40 };
 const CHUVA_ADAGAS = { count: 8, damage: 14, turn: 0.31 };
 const METEORO = { damage: 40, radius: 90 };
-const CHUVA = { damage: 26, radius: 60, cast: 320, reach: 520 };
+const RAIO = { damage: 34 };
+const CEIFA = { damage: 60, heal: 4, maxHeal: 20 };
+const CHUVA = { damage: 26, radius: 60 };
+const VIROTE = { damage: 22, speed: 950, life: 0.65 };
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const angleDiff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -233,64 +235,181 @@ const around = (p: { x: number; y: number }, radius: number) => {
   return { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
 };
 
-const ULT_HIT: Record<HeroClass, (world: World, p: Player) => void> = {
-  guerreiro(world, p) {
-    const radius = ULTS.guerreiro.radius;
-    for (const e of enemiesInRange(world, p.x, p.y, radius)) {
-      dealDamage(p, e, TERREMOTO.damage);
-      push(e, p.x, p.y, TERREMOTO.push);
-    }
-    world.fx.push({ kind: "impacto", x: Math.round(p.x), y: Math.round(p.y), radius });
-    fx(world, p, "giro", "e", aimOf(p), radius);
+interface Ult {
+  time: number; // duração (s)
+  every: number; // bate a cada (s)
+  invuln: number; // s sem tomar dano
+  radius: number; // área que atinge (e tamanho do efeito ao ativar)
+  aim?: { cast: number; reach: number }; // lançada à distância: o centro é escolhido pela mira ao ativar
+  hit(world: World, p: Player, ult: Ult): void;
+}
+
+// golpe em volta de um ponto. Devolve quantos acertou
+function blast(world: World, p: Player, at: { x: number; y: number }, radius: number, damage: number, shove = 0) {
+  const list = enemiesInRange(world, at.x, at.y, radius);
+  for (const e of list) {
+    dealDamage(p, e, damage);
+    if (shove) push(e, at.x, at.y, shove);
+  }
+  return list.length;
+}
+
+const heal = (p: Player, amount: number) => (p.hp = Math.min(p.stats.maxHp, p.hp + amount));
+const at = (kind: "impacto" | "nova" | "meteoro" | "flechas" | "raio", pos: { x: number; y: number }, radius?: number) => ({
+  kind,
+  x: Math.round(pos.x),
+  y: Math.round(pos.y),
+  radius,
+});
+
+// uma super por tipo de arma (WEAPON_ULTS em protocol.ts tem os nomes)
+const WEAPONS: Record<string, Ult> = {
+  // ---------- guerreiro: sempre de perto ----------
+  sword_1handed: {
+    time: 2, every: 0.2, invuln: 1.5, radius: 125,
+    hit(world, p, u) {
+      blast(world, p, p, u.radius, GIRATORIO.damage, GIRATORIO.push);
+      fx(world, p, "giro", "e", aimOf(p), u.radius);
+    },
   },
-  ladino(world, p) {
-    // rajadas em todas as direções, girando um pouco a cada vez
-    const turn = (p.ultT / ULTS.ladino.every) * CHUVA_ADAGAS.turn;
-    for (let i = 0; i < CHUVA_ADAGAS.count; i++) {
-      const a = turn + (i / CHUVA_ADAGAS.count) * Math.PI * 2;
-      projectile(world, p, "adaga", a, ADAGA.speed, CHUVA_ADAGAS.damage, ADAGA.range / ADAGA.speed + 0.05);
-    }
-    fx(world, p, "lancar", "basic", turn);
+  sword_2handed: {
+    time: 1.5, every: 0.5, invuln: 1.5, radius: 190,
+    hit(world, p, u) {
+      const a = aimOf(p);
+      for (const e of enemiesInRange(world, p.x, p.y, u.radius)) {
+        if (angleDiff(Math.atan2(e.y - p.y, e.x - p.x), a) > COLOSSAL.arc / 2) continue;
+        dealDamage(p, e, COLOSSAL.damage);
+        push(e, p.x, p.y, COLOSSAL.push);
+      }
+      fx(world, p, "golpe", "basic", a, u.radius);
+    },
   },
-  mago(world, p) {
-    // num inimigo qualquer no alcance; se não tiver, num ponto qualquer
-    const list = enemiesInRange(world, p.x, p.y, ULTS.mago.radius);
-    const t = list[Math.floor(Math.random() * list.length)];
-    const at = t ? around(t, 15) : around(p, ULTS.mago.radius);
-    for (const e of enemiesInRange(world, at.x, at.y, METEORO.radius)) dealDamage(p, e, METEORO.damage);
-    world.fx.push({ kind: "meteoro", x: Math.round(at.x), y: Math.round(at.y), radius: METEORO.radius });
+  axe_1handed: {
+    time: 3, every: 0.2, invuln: 1, radius: 105,
+    hit(world, p, u) {
+      const hits = blast(world, p, p, u.radius, FURIA.damage);
+      heal(p, Math.min(FURIA.maxHeal, hits * FURIA.heal));
+      fx(world, p, "golpe", "basic", Math.random() * Math.PI * 2, u.radius);
+    },
   },
-  arqueiro(world, p) {
-    // dentro da área: em cima de um inimigo; se não tiver nenhum, num ponto qualquer
-    const center = p.ultAim ?? p;
-    const list = enemiesInRange(world, center.x, center.y, ULTS.arqueiro.radius);
-    const t = list[Math.floor(Math.random() * list.length)];
-    const at = t ? around(t, 20) : around(center, ULTS.arqueiro.radius);
-    for (const e of enemiesInRange(world, at.x, at.y, CHUVA.radius)) dealDamage(p, e, CHUVA.damage);
-    world.fx.push({ kind: "flechas", x: Math.round(at.x), y: Math.round(at.y), radius: CHUVA.radius });
+  axe_2handed: {
+    time: 1, every: 0.6, invuln: 1.2, radius: 145,
+    hit(world, p, u) {
+      blast(world, p, p, u.radius, GUILHOTINA.damage, GUILHOTINA.push);
+      world.fx.push(at("impacto", p, u.radius));
+      fx(world, p, "giro", "e", aimOf(p), u.radius);
+    },
+  },
+  hammer: {
+    time: 1.5, every: 0.5, invuln: 1.5, radius: 190,
+    hit(world, p, u) {
+      blast(world, p, p, u.radius, TERREMOTO.damage, TERREMOTO.push);
+      world.fx.push(at("impacto", p, u.radius));
+      fx(world, p, "giro", "e", aimOf(p), u.radius);
+    },
+  },
+  spear: {
+    time: 2, every: 0.2, invuln: 1.2, radius: 170,
+    hit(world, p, u) {
+      const a = aimOf(p);
+      hitPath(world, p, a, u.radius, ESTOCADA.width, ESTOCADA.damage, 0);
+      fx(world, p, "golpe", "basic", a, u.radius);
+    },
+  },
+  // ---------- mago: à distância ----------
+  staff: {
+    time: 3, every: 0.09, invuln: 1, radius: 450,
+    hit(world, p, u) {
+      // num inimigo qualquer no alcance; se não tiver, num ponto qualquer
+      const list = enemiesInRange(world, p.x, p.y, u.radius);
+      const t = list[Math.floor(Math.random() * list.length)];
+      const spot = t ? around(t, 15) : around(p, u.radius);
+      blast(world, p, spot, METEORO.radius, METEORO.damage);
+      world.fx.push(at("meteoro", spot, METEORO.radius));
+    },
+  },
+  wand: {
+    time: 3, every: 0.1, invuln: 1, radius: 480,
+    hit(world, p, u) {
+      const list = enemiesInRange(world, p.x, p.y, u.radius);
+      const t = list[Math.floor(Math.random() * list.length)];
+      if (!t) return;
+      dealDamage(p, t, RAIO.damage);
+      world.fx.push(at("raio", t));
+    },
+  },
+  scythe: {
+    time: 2.4, every: 0.8, invuln: 1, radius: 175,
+    aim: { cast: 300, reach: 480 },
+    hit(world, p, u) {
+      const center = p.ultAim ?? p;
+      const hits = blast(world, p, center, u.radius, CEIFA.damage);
+      heal(p, Math.min(CEIFA.maxHeal, hits * CEIFA.heal));
+      world.fx.push(at("nova", center, u.radius), at("impacto", center, u.radius));
+    },
+  },
+  // ---------- ladino ----------
+  dagger: {
+    time: 3, every: 0.25, invuln: 1, radius: ADAGA_ALCANCE,
+    hit(world, p, u) {
+      // rajadas em todas as direções, girando um pouco a cada vez
+      const turn = (p.ultT / u.every) * CHUVA_ADAGAS.turn;
+      for (let i = 0; i < CHUVA_ADAGAS.count; i++) {
+        const a = turn + (i / CHUVA_ADAGAS.count) * Math.PI * 2;
+        projectile(world, p, "adaga", a, ADAGA.speed, CHUVA_ADAGAS.damage, ADAGA.range / ADAGA.speed + 0.05);
+      }
+      fx(world, p, "lancar", "basic", turn);
+    },
+  },
+  // ---------- arqueiro: à distância ----------
+  wooden_bow: {
+    time: 3, every: 0.1, invuln: 1, radius: 200,
+    aim: { cast: 320, reach: 520 },
+    hit(world, p, u) {
+      // dentro da área: em cima de um inimigo; se não tiver nenhum, num ponto qualquer
+      const center = p.ultAim ?? p;
+      const list = enemiesInRange(world, center.x, center.y, u.radius);
+      const t = list[Math.floor(Math.random() * list.length)];
+      const spot = t ? around(t, 20) : around(center, u.radius);
+      blast(world, p, spot, CHUVA.radius, CHUVA.damage);
+      world.fx.push(at("flechas", spot, CHUVA.radius));
+    },
+  },
+  crossbow_1handed: {
+    time: 2.5, every: 0.12, invuln: 1, radius: 120,
+    hit(world, p) {
+      const a = aimOf(p) + (Math.random() - 0.5) * 0.12;
+      projectile(world, p, "flecha", a, VIROTE.speed, VIROTE.damage, VIROTE.life, 0, []);
+      fx(world, p, "lancar", "basic", a);
+    },
   },
 };
 
+// sem arma: a super da classe é igual à de uma destas armas (mesmos nomes em ULT_INFO)
+const UNARMED: Record<HeroClass, string> = { guerreiro: "hammer", ladino: "dagger", mago: "staff", arqueiro: "wooden_bow" };
+
 export function updateUlt(world: World, p: Player, dt: number) {
-  const cls = heroClass(p.hero);
-  const ult = ULTS[cls];
   if (p.input.ult && !p.ultHeld && p.ult >= ULT_MAX && p.ultT <= 0) {
+    const weapon = p.equipment.arma?.model;
+    const kind = weapon && Object.hasOwn(WEAPONS, weapon) ? weapon : UNARMED[heroClass(p.hero)];
+    const ult = WEAPONS[kind];
+    p.ultKind = kind; // trocar de arma no meio não muda a super em andamento
     p.ult = 0;
     p.ultT = ult.time;
     p.ultTick = 0;
     p.invulnT = ult.invuln;
-    p.ultAim = cls === "arqueiro" ? aimPoint(world, p, CHUVA.cast, CHUVA.reach) : undefined;
-    const center = p.ultAim ?? p;
-    world.fx.push({ kind: "ult", x: Math.round(center.x), y: Math.round(center.y), radius: ult.radius });
+    p.ultAim = ult.aim ? aimPoint(world, p, ult.aim.cast, ult.aim.reach) : undefined;
+    world.fx.push({ ...at("impacto", p.ultAim ?? p, ult.radius), kind: "ult" });
   }
   p.ultHeld = p.input.ult;
-  if (p.ultT <= 0) return;
+  if (p.ultT <= 0 || !p.ultKind) return;
 
+  const ult = WEAPONS[p.ultKind];
   p.ultT -= dt;
   p.ultTick -= dt;
   while (p.ultTick <= 0) {
     p.ultTick += ult.every;
-    ULT_HIT[cls](world, p);
+    ult.hit(world, p, ult);
   }
 }
 

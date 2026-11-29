@@ -5,6 +5,7 @@ import "./shop.css";
 import {
   BAG_SIZE,
   equipLock,
+  heroClass,
   MARKET_MAX_LISTINGS,
   MARKET_MAX_PRICE,
   RARITY_INFO,
@@ -202,13 +203,15 @@ export class Shop {
           return this.row(l.item, `<button type="button" data-market="${l.id}"${off}>${label}</button>`, ` · de ${esc(l.seller)}`);
         });
     }
-    // loja do NPC: o que a minha classe usa aparece primeiro
+    // loja do NPC: míticos da minha classe no topo, depois o que consigo usar
+    const order = (it: ItemState) =>
+      (it.rarity === "mitico" && it.cls === heroClass(me.hero) ? 2 : 0) + Number(canEquip(me.hero, me.level, it));
     return [...this.stock]
-      .sort((a, b) => Number(canEquip(me.hero, me.level, b)) - Number(canEquip(me.hero, me.level, a)))
+      .sort((a, b) => order(b) - order(a))
       .map((it) => {
         const usable = canEquip(me.hero, me.level, it);
         const off = !usable || full || me.gold < buyPrice(it) ? " disabled" : "";
-        return this.row(it, `<button type="button" data-buy="${it.id}"${off}>${usable ? `Comprar 🪙 ${buyPrice(it)}` : "🔒"}</button>`);
+        return this.row(it, `<button type="button" data-buy="${it.id}"${off}>${usable ? "Comprar" : "🔒"} 🪙 ${buyPrice(it)}</button>`);
       });
   }
 

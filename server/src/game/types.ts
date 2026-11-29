@@ -37,7 +37,8 @@ export interface Player {
   ult: number; // carga da super magia
   ultT: number; // tempo restante da super magia ativa
   ultTick: number;
-  ultAim?: { x: number; y: number }; // centro da super de área (Chuva de Flechas)
+  ultAim?: { x: number; y: number }; // centro das supers lançadas à distância
+  ultKind?: string; // super em andamento: modelo da arma (ou a classe, sem arma)
   shots?: number; // flechadas básicas dadas (passiva Quarta Flecha)
   ultHeld: boolean;
   hp: number;
