@@ -5,6 +5,8 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
+- [ ] **Item 38 — Redesenhar o lobby do Hordas Online** — @Fuzy / Codex — branch: feat/lobby-acampamento
+
 - [ ] Exibir o nível acima dos personagens jogadores — @Fuzy (master) / Codex — branch: lucastatsumi/nivel-personagem
 
 - [ ] Drops mais raros para chefes de fase — @Fuzy (master) / Codex — branch: lucastatsumi/loot-chefes
