@@ -125,7 +125,7 @@ export function spawnEnemy(
     xpValue *= 4;
   }
   const phase = phaseDifficulty(world.phase);
-  hp *= phase.hp;
+  hp *= phase.hp * (opts.boss ? phase.bossHp : 1);
   const e: Enemy = {
     id: world.nextId(),
     type,

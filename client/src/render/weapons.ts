@@ -3,10 +3,12 @@
 // sem elmo/chapéu, e um pedaço de pau na mão. Peito devolve a roupa limpa e a capa; cabeça devolve o elmo.
 // Arma e mão secundária aparecem nas mãos, e o visual cresce com a raridade:
 // comum = surrado e sem brilho ... lendário = grande, dourado, brilhando e soltando chamas.
+// A COR vem do material do item (materialTint.ts): nas mãos e nas partes do corpo que ele cobre.
 import * as THREE from "three";
-import type { HandSlot, PlayerState, Rarity } from "../../../shared/src/protocol";
+import type { BodySlot, HandSlot, PlayerState, Rarity } from "../../../shared/src/protocol";
 import { getAsset } from "./assets";
 import { glowSprite } from "./models";
+import { TINT_GLSL, materialColor, tintMaterial } from "./materialTint";
 
 // ---------- aparência por raridade (para ajustar, mude só aqui) ----------
 interface Look {
@@ -61,12 +63,22 @@ interface Piece {
   dispose(): void;
 }
 
-function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlot, model: string, rarity: Rarity, level: number): Piece | null {
+function createPiece(
+  root: THREE.Object3D,
+  parent: THREE.Object3D,
+  slot: HandSlot,
+  model: string,
+  rarity: Rarity,
+  level: number,
+  material?: string,
+): Piece | null {
   const asset = getAsset(`/models/items/${model}.glb`);
   if (!asset) return null;
   const look = upgraded(LOOKS[rarity], level);
   // brilho pulsando: épico para cima, ou muito melhorado
   const pulses = rarity === "mitico" || rarity === "lendario" || rarity === "epico" || level >= 5;
+  // com material conhecido, a cor é a dele e o brilho da raridade no próprio item fica mais fraco (não esconder)
+  const glow = materialColor(material) === undefined ? look.glow : look.glow * 0.4;
   const fit = FIT[model] ?? {};
   const onBack = model === "quiver"; // aljava vai nas costas, não na mão
 
@@ -77,9 +89,9 @@ function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlo
     if (!m.isMesh) return;
     m.castShadow = true;
     const mat = (m.material as THREE.MeshStandardMaterial).clone();
-    mat.color.multiply(new THREE.Color(look.tint));
+    if (!tintMaterial(mat, material)) mat.color.multiply(new THREE.Color(look.tint));
     mat.emissive?.setHex(look.emissive);
-    mat.emissiveIntensity = look.glow;
+    mat.emissiveIntensity = glow;
     if (rarity === "comum" && level < 5) (mat.roughness = 1), (mat.metalness = 0);
     if (rarity === "lendario" || rarity === "mitico") (mat.roughness = 0.3), (mat.metalness = 0.6);
     m.material = mat;
@@ -130,7 +142,7 @@ function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlo
     update(t, dt, visible) {
       holder.visible = visible;
       if (pulses) {
-        for (const m of materials) m.emissiveIntensity = look.glow * (0.8 + Math.sin(t * 6) * 0.2);
+        for (const m of materials) m.emissiveIntensity = glow * (0.8 + Math.sin(t * 6) * 0.2);
       }
       if (halo) {
         halo.visible = visible;
@@ -174,13 +186,25 @@ function createPiece(root: THREE.Object3D, parent: THREE.Object3D, slot: HandSlo
 const stickGeo = new THREE.CylinderGeometry(0.085, 0.05, 1.3, 6).translate(0, 0.4, 0);
 const stickMat = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 1, flatShading: true });
 
-// deixa a roupa desbotada e marrom de sujeira. `dirt.value`: 1 = encardido, 0 = limpo
+// cor do material numa peça do corpo (cada peça do modelo tem o seu material)
+interface Paint {
+  color: { value: THREE.Color };
+  strength: { value: number };
+}
+
+// deixa a roupa desbotada e marrom de sujeira (`dirt.value`: 1 = encardido, 0 = limpo) e permite pintar
+// cada peça com a cor do material equipado nela. Devolve a tinta de cada material
 function addDirt(materials: THREE.MeshStandardMaterial[], dirt: { value: number }) {
+  const paints = new Map<THREE.Material, Paint>();
   for (const mat of materials) {
+    const paint: Paint = { color: { value: new THREE.Color() }, strength: { value: 0 } };
+    paints.set(mat, paint);
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uDirt = dirt;
+      shader.uniforms.uPaint = paint.color;
+      shader.uniforms.uPaintStrength = paint.strength;
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uDirt;")
+        .replace("#include <common>", "#include <common>\nuniform float uDirt;\nuniform vec3 uPaint;\nuniform float uPaintStrength;")
         .replace(
           "#include <color_fragment>",
           `#include <color_fragment>
@@ -188,13 +212,23 @@ function addDirt(materials: THREE.MeshStandardMaterial[], dirt: { value: number 
             float claro = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
             vec3 trapo = vec3(0.62, 0.47, 0.30) * (claro * 0.75 + 0.015);
             diffuseColor.rgb = mix(diffuseColor.rgb, trapo, uDirt * 0.85);
+            ${TINT_GLSL("uPaint", "uPaintStrength", "claro")}
           }`,
         );
     };
     mat.customProgramCacheKey = () => "mendigo";
     mat.needsUpdate = true;
   }
+  return paints;
 }
+
+// que equipamento cobre cada peça do modelo (pelo nome dela)
+const BODY_PARTS: [RegExp, BodySlot][] = [
+  [/_(Helmet|Hat)/, "cabeca"],
+  [/_(Body|Cape)/, "peito"],
+  [/_Arm(Left|Right)/, "luvas"],
+  [/_Leg(Left|Right)/, "botas"],
+];
 
 /**
  * Controla a aparência do herói `model` pelo equipamento. `root` = grupo do herói (onde ficam brilho e faíscas),
@@ -218,13 +252,22 @@ export function createHeldItems(root: THREE.Object3D, model: THREE.Object3D, mat
   // armas e escudos que o modelo já traz nas mãos: ninguém começa com eles
   const builtIn = [...(bones.arma?.children ?? []), ...(bones.secundaria?.children ?? [])];
   const current: Partial<Record<HandSlot, { key: string; piece: Piece }>> = {};
+  // malhas do corpo que mudam de cor conforme o material
+  const painted: { material: THREE.Material; slot: BodySlot }[] = [];
+  model.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const part = BODY_PARTS.find(([name]) => name.test(o.name) || name.test(o.parent?.name ?? ""));
+    if (part) painted.push({ material: mesh.material as THREE.Material, slot: part[1] });
+  });
+  let paints = new Map<THREE.Material, Paint>();
 
   return {
     set(held: PlayerState["held"]) {
       const state = JSON.stringify(held);
       if (state === applied) return;
       if (applied === undefined) {
-        addDirt(materials, dirt);
+        paints = addDirt(materials, dirt);
         for (const o of builtIn) o.visible = false;
         if (bones.arma) bones.arma.add((stick = new THREE.Mesh(stickGeo, stickMat)));
         if (stick) stick.castShadow = true;
@@ -232,15 +275,22 @@ export function createHeldItems(root: THREE.Object3D, model: THREE.Object3D, mat
       applied = state;
       dirt.value = held.peito ? 0 : 1;
       for (const part of parts) part.o.visible = !!held[part.slot];
+      for (const { material, slot } of painted) {
+        const paint = paints.get(material);
+        if (!paint) continue;
+        const color = materialColor(held.parts?.[slot]);
+        if (color !== undefined) paint.color.value.setHex(color);
+        paint.strength.value = color === undefined ? 0 : 0.78;
+      }
       for (const slot of ["arma", "secundaria"] as const) {
         const item = held[slot];
-        const key = item ? `${item.model}|${item.rarity}|${item.upgrade ?? 0}` : "";
+        const key = item ? `${item.model}|${item.rarity}|${item.upgrade ?? 0}|${item.material ?? ""}` : "";
         if ((current[slot]?.key ?? "") === key) continue;
         current[slot]?.piece.dispose();
         delete current[slot];
         const parent = item?.model === "quiver" ? chest : bones[slot];
         if (item && parent) {
-          const piece = createPiece(root, parent, slot, item.model, item.rarity, item.upgrade ?? 0);
+          const piece = createPiece(root, parent, slot, item.model, item.rarity, item.upgrade ?? 0, item.material);
           if (piece) current[slot] = { key, piece };
         }
       }

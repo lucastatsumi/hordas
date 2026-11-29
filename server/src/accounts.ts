@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { completeMythic } from "./game/mythics";
 import type { SavedMap } from "./game/savedMap";
-import { PASSWORD_MAX, PASSWORD_MIN, type EquipSlot, type HeroId, type ItemState, type SpellId } from "../../shared/src/protocol";
+import { PASSWORD_MAX, PASSWORD_MIN, type Attributes,type EquipSlot, type HeroId, type ItemState, type SpellId } from "../../shared/src/protocol";
 
 type Equipment = Partial<Record<EquipSlot, ItemState>>;
 
@@ -28,6 +28,7 @@ export interface SavedHero {
   xp: number;
   xpToNext: number;
   spells: Partial<Record<SpellId, number>>;
+  attributes?: Attributes; // pontos de status gastos
 }
 
 export interface Listing {

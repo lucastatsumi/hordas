@@ -1,5 +1,5 @@
 // Dono: Amigo B (gameplay: XP, níveis, drops)
-import { CLASS_SPELLS, MAX_SPELL_LEVEL, RARITY_INFO, formatBonuses, heroClass, spellInfo, type ItemState, type Rarity } from "../../../shared/src/protocol";
+import { CLASS_SPELLS, MAX_SPELL_LEVEL, POINTS_PER_LEVEL,RARITY_INFO, formatBonuses, heroClass, spellInfo, type ItemState, type Rarity } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
 import { canCarry, pickupItem, rollItem } from "./items";
 import { hasPassive, makeMythic } from "./mythics";
@@ -180,6 +180,7 @@ export function grantXp(world: World, p: Player, amount: number) {
     p.level += 1;
     p.xpToNext = Math.floor(p.xpToNext * 1.3) + 1;
     p.hp = Math.min(p.stats.maxHp, p.hp + 10);
+    world.notices.push({ playerId: p.id, text: `⭐ Nível ${p.level}: +${POINTS_PER_LEVEL} pontos de status [C]` });
     learnRandomSpell(world, p);
   }
 }

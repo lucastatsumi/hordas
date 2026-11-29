@@ -159,9 +159,65 @@
 }
 .stat {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   padding: 2px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.stat span {
+  flex: 1;
+}
+.stat span small {
+  color: #ffe066;
+  font-size: 11px;
+}
+.stat i {
+  width: 28px;
+}
+.stat button,
+.points button {
+  font-family: inherit;
+  color: #fff;
+  background: #2e8b57;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.stat button {
+  width: 28px;
+  height: 24px;
+  font-size: 18px;
+  line-height: 1;
+}
+.stat button:disabled {
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.35);
+  cursor: default;
+}
+.points {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.points.has {
+  background: rgba(255, 224, 102, 0.2);
+  outline: 2px solid #ffe066;
+}
+.points b {
+  color: #ffe066;
+}
+.points button {
+  padding: 3px 10px;
+  font-size: 13px;
+  background: #8a2b3a;
+}
+.panel-toggle.has {
+  border-color: #ffe066;
+  color: #ffe066;
 }
 .stat b {
   color: #7cf7ff;
@@ -541,6 +597,61 @@
   position: absolute;
   inset: 3px;
   pointer-events: none;
+}
+/* cor do material atrás do ícone (também no mercador e no ferreiro) */
+.mat-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-bottom: 3px solid var(--m);
+  border-radius: 6px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--m) 45%, transparent), transparent 75%);
+}
+.mat-emoji {
+  color: transparent;
+  text-shadow:
+    0 0 0 var(--m),
+    0 0 4px rgba(255, 255, 255, 0.75);
+}
+.item small {
+  display: block;
+}
+.inv-sets {
+  margin-top: 8px;
+}
+.set {
+  margin-bottom: 5px;
+  padding: 5px 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.set b {
+  display: block;
+  font-weight: normal;
+}
+.set small {
+  display: block;
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  opacity: 0.8;
+  text-shadow: none;
+}
+.set.on {
+  border: 2px solid #ffe066;
+  background: rgba(255, 224, 102, 0.14);
+}
+.set small.bonus {
+  color: #5be37a;
+  font-size: 12px;
+  opacity: 1;
+}
+.set.empty {
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
 }
 .inv-sellmany {
   width: 100%;

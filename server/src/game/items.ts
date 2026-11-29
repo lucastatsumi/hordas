@@ -19,6 +19,7 @@ import {
   type Stats,
 } from "../../../shared/src/protocol";
 import { nextItemId } from "./itemId";
+import { refreshSets } from "./sets";
 import type { Player, World } from "./types";
 
 // model = arquivo em client/public/models/items (aparece no chão e no inventário).
@@ -161,6 +162,7 @@ export function restoreEquipment(p: Player, saved: Player["equipment"]) {
     p.equipment[slot] = item;
     applyBonuses(p, item, 1);
   }
+  refreshSets(p);
   p.hp = p.stats.maxHp;
 }
 
@@ -185,6 +187,7 @@ export function pickupItem(p: Player, item: ItemState): PickupResult {
     p.equipment[slot] = item;
     applyBonuses(p, item, 1);
     if (item.bonuses.maxHp) p.hp += item.bonuses.maxHp * classBonus(p, item); // cura só ao pegar (não dá para repetir trocando)
+    refreshSets(p);
     return "equipado";
   }
   if (p.bag.length >= BAG_SIZE) return "cheia";
@@ -207,8 +210,10 @@ export function equipItem(p: Player, itemId: number, slot?: EquipSlot): boolean 
   } else {
     p.bag.splice(index, 1);
   }
+  // a troca é feita sem mexer no conjunto no meio: ele é recalculado no fim
   p.equipment[target] = item;
   applyBonuses(p, item, 1);
+  refreshSets(p);
   return true;
 }
 
@@ -219,6 +224,7 @@ export function unequipItem(p: Player, slot: EquipSlot): boolean {
   if (p.bag.length >= BAG_SIZE) return false;
   delete p.equipment[slot];
   applyBonuses(p, item, -1);
+  refreshSets(p);
   p.bag.push(item);
   return true;
 }

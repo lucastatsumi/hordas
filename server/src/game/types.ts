@@ -40,6 +40,7 @@ export interface Player {
   ultAim?: { x: number; y: number }; // centro das supers lançadas à distância
   ultKind?: string; // super em andamento: modelo da arma (ou a classe, sem arma)
   shots?: number; // flechadas básicas dadas (passiva Quarta Flecha)
+  setBonus?: Partial<Stats>; // bônus de conjunto somado agora (sets.ts)
   hits?: number; // acertos dados (passiva Quinto Tiro)
   rush?: number; // s restantes correndo mais (passiva Passo do Vulto)
   rushSpeed?: number; // quanto de velocidade a corrida somou (tirado quando ela acaba)
@@ -60,6 +61,7 @@ export interface Player {
   equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado (soma nos stats)
   bag: ItemState[]; // mochila: não soma nos stats
   gold: number; // ouro (moeda do mercado)
+  attributes?: Partial<Record<import("../../../shared/src/protocol").AttrKey, number>>; // pontos de status gastos
   account?: string; // chave da conta salva (accounts.ts)
   orbAngle: number;
 }

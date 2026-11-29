@@ -158,6 +158,8 @@ export class Game {
         else if (a.kind === "unequip") this.socket.emit("unequip", a.slot);
         else if (a.kind === "sell") this.socket.emit("sell", a.itemId);
         else if (a.kind === "sellMany") this.shop.show(!this.nearMerchant());
+        else if (a.kind === "attribute") this.socket.emit("attribute", a.key);
+        else if (a.kind === "attributeReset") this.socket.emit("attributeReset");
         else this.socket.emit("discard", a.itemId);
       },
     );
@@ -260,7 +262,7 @@ export class Game {
       (d) =>
         d.kind === "pocao"
           ? createPotionModel()
-          : createItemDropModel(d.rarity ?? "comum", RARITY_INFO[d.rarity ?? "comum"].color, d.model),
+          : createItemDropModel(d.rarity ?? "comum", RARITY_INFO[d.rarity ?? "comum"].color, d.model, d.material),
       undefined,
       (tr) => {
         this.effects.flash(tr.model.root.position, tr.model.color, 4, 0.4, 0.6);

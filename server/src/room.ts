@@ -14,6 +14,7 @@ import { discardItem, equipItem, restoreEquipment, unequipItem } from "./game/it
 import { buyItem, refreshStock, sellItem, sellItems, shopFor } from "./game/shop";
 import { buyListing, cancelListing, listItem, marketView } from "./game/market";
 import { upgradeItem } from "./game/forge";
+import { resetPoints, restorePoints, spendPoint } from "./game/attributes";
 import { captureMap } from "./game/savedMap";
 import type { Player, World } from "./game/types";
 import type { Store } from "./accounts";
@@ -101,6 +102,7 @@ export class Room {
       // níveis ganhos depois de todas as magias no máximo viram +5 de Poder (progression.ts)
       const spellLevels = Object.values(p.spells).reduce((a, b) => a + (b ?? 0), 0);
       p.stats.power += 5 * Math.max(0, p.level - 1 - spellLevels);
+      restorePoints(p, saved.attributes);
       restoreEquipment(p, saved.equipment);
     }
     this.world.players.set(id, p);
@@ -116,7 +118,7 @@ export class Room {
       if (!account) continue;
       account.gold = p.gold;
       account.bag = p.bag;
-      account.heroes[p.hero] = { equipment: p.equipment, level: p.level, xp: p.xp, xpToNext: p.xpToNext, spells: p.spells };
+      account.heroes[p.hero] = { equipment: p.equipment, level: p.level, xp: p.xp, xpToNext: p.xpToNext, spells: p.spells, attributes: p.attributes };
     }
     this.store.save();
   }
@@ -202,6 +204,24 @@ export class Room {
     const p = this.world.players.get(id);
     if (!p || !Array.isArray(itemIds) || itemIds.length > BAG_SIZE || !itemIds.every((i) => typeof i === "number")) return;
     this.world.notices.push({ playerId: id, text: sellItems(p, itemIds) });
+    this.save();
+  }
+
+  // ---------- upgrade de status ----------
+
+  attribute(id: string, key: unknown) {
+    const p = this.world.players.get(id);
+    if (!p) return;
+    const problem = spendPoint(p, key);
+    if (problem) this.world.notices.push({ playerId: id, text: problem });
+    this.save();
+  }
+
+  attributeReset(id: string) {
+    const p = this.world.players.get(id);
+    if (!p) return;
+    resetPoints(p);
+    this.world.notices.push({ playerId: id, text: "⭐ Pontos de status devolvidos." });
     this.save();
   }
 

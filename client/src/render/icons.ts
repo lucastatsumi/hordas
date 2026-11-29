@@ -2,6 +2,7 @@
 // Ícones do inventário: desenha o modelo 3D do item numa imagem pequena (uma vez só, fica guardada).
 import * as THREE from "three";
 import { instantiateStatic } from "./assets";
+import { tintObject } from "./materialTint";
 
 export const itemModelPath = (model: string) => `/models/items/${model}.glb`;
 
@@ -26,12 +27,14 @@ function setup() {
 }
 
 // retorna uma imagem (data URL) ou undefined se o modelo não existe / não carregou
-export function itemIcon(model?: string) {
+export function itemIcon(model?: string, material?: string) {
   if (!model) return undefined;
-  const hit = cache.get(model);
+  const key = `${model}|${material ?? ""}`;
+  const hit = cache.get(key);
   if (hit) return hit;
   const obj = instantiateStatic(itemModelPath(model), 1.9);
   if (!obj) return undefined;
+  const copies = tintObject(obj, material);
   try {
     if (!renderer) setup();
     obj.rotation.set(0.35, -0.6, 0.15); // de leve na diagonal, fica mais bonito
@@ -39,9 +42,11 @@ export function itemIcon(model?: string) {
     renderer!.render(scene, camera);
     const url = renderer!.domElement.toDataURL("image/png");
     scene.remove(obj);
-    cache.set(model, url);
+    cache.set(key, url);
     return url;
   } catch {
     return undefined;
+  } finally {
+    for (const copy of copies) copy.dispose();
   }
 }

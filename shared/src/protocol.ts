@@ -75,6 +75,23 @@ export const PASSIVES: Record<PassiveId, { name: string; desc: string }> = {
 // míticos existem em um degrau para cada material; os mais fortes custam (e vendem por) mais
 export const MYTHIC_PRICE = [0.4, 0.6, 0.8, 1, 1.3];
 
+// upgrade de status: cada nível dá pontos que o jogador gasta no painel de Status (tecla C)
+export const POINTS_PER_LEVEL = 2;
+export type AttrKey = Exclude<StatKey, "pickup">;
+// step = quanto cada ponto soma; max = limite de pontos no mesmo atributo
+export const ATTRIBUTES: Record<AttrKey, { step: number; max: number }> = {
+  maxHp: { step: 10, max: 30 },
+  power: { step: 4, max: 30 },
+  haste: { step: 3, max: 20 },
+  moveSpeed: { step: 4, max: 15 },
+  armor: { step: 2, max: 25 },
+  crit: { step: 1.5, max: 20 },
+  regen: { step: 0.3, max: 15 },
+};
+export type Attributes = Partial<Record<AttrKey, number>>; // pontos gastos em cada um
+export const spentPoints = (attrs: Attributes) => Object.values(attrs).reduce((sum, n) => sum + n, 0);
+export const freePoints = (level: number, attrs: Attributes) => Math.max(0, (level - 1) * POINTS_PER_LEVEL - spentPoints(attrs));
+
 // ferreiro (NPC) no acampamento: melhora armas e mãos secundárias
 export const BLACKSMITH = { x: 1343, y: 1581 };
 export const BLACKSMITH_RANGE = 110;
@@ -318,6 +335,49 @@ export const MATERIAL_NAMES: Record<MaterialFamily, string[]> = {
   couro: ["Trapo", "Couro", "Couro Batido", "Seda Élfica", "Escama de Dragão"],
   joia: ["Cobre", "Prata", "Ouro", "Rubi", "Diamante"],
 };
+// cor de cada material: é a cor do item na mão, no corpo, no chão e no ícone
+export const MATERIAL_COLORS: Record<string, number> = {
+  Bronze: 0xb8742f, Ferro: 0x7d8590, "Aço": 0xcfdcea, Mithril: 0x55d8e6, Adamantio: 0x8a4fe0,
+  Pinho: 0xd2a868, Carvalho: 0x8a5526, Freixo: 0xe6dcc0, Teixo: 0xb8442a, "Ébano": 0x3a2a48,
+  Trapo: 0x9a8a6a, Couro: 0x9a4e24, "Couro Batido": 0x5c3418, "Seda Élfica": 0x58d890, "Escama de Dragão": 0xd0322c,
+  Cobre: 0xd07c48, Prata: 0xdde6f0, Ouro: 0xffcf30, Rubi: 0xe82850, Diamante: 0xa8f0ff,
+};
+
+// bônus de conjunto: peças equipadas do mesmo DEGRAU de material (ex.: Aço, Freixo, Couro Batido e Ouro são o
+// 3º degrau). Cada marca alcançada soma; o valor cresce com o degrau (MATERIAL_TIERS.mult)
+export const SET_BONUSES: { pieces: number; bonuses: Partial<Stats> }[] = [
+  { pieces: 3, bonuses: { maxHp: 40 } },
+  { pieces: 5, bonuses: { power: 20, haste: 8 } },
+  { pieces: 8, bonuses: { armor: 15, crit: 8, maxHp: 60, moveSpeed: 15 } },
+];
+export interface MaterialSet {
+  tier: number; // 0 a 4
+  count: number; // peças equipadas desse degrau
+  bonuses: Partial<Stats>; // o que está valendo
+  next?: number; // peças para o próximo bônus
+}
+export function materialSets(equipment: Partial<Record<EquipSlot, ItemState>>): MaterialSet[] {
+  const counts = new Map<number, number>();
+  for (const item of Object.values(equipment)) {
+    if (!item) continue;
+    const tier = MATERIAL_TIERS.findIndex((t) => t.level === (item.level ?? 1));
+    if (tier >= 0) counts.set(tier, (counts.get(tier) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1] || b[0] - a[0])
+    .map(([tier, count]) => {
+      const bonuses: Partial<Stats> = {};
+      for (const step of SET_BONUSES) {
+        if (count < step.pieces) continue;
+        for (const [key, value] of Object.entries(step.bonuses) as [StatKey, number][]) {
+          bonuses[key] = Math.round(((bonuses[key] ?? 0) + value * MATERIAL_TIERS[tier].mult) * 10) / 10;
+        }
+      }
+      return { tier, count, bonuses, next: SET_BONUSES.find((s) => count < s.pieces)?.pieces };
+    });
+}
+export const setName = (tier: number) => Object.values(MATERIAL_NAMES).map((names) => names[tier]).join(" / ");
+
 // quantos degraus estão liberados nesse nível (1 a 5)
 export const tiersUnlocked = (level: number) => MATERIAL_TIERS.filter((t) => level >= t.level).length;
 
@@ -330,6 +390,7 @@ export function equipLock(hero: HeroId, level: number, item: { cls?: HeroClass; 
 export const canEquip = (hero: HeroId, level: number, item: { cls?: HeroClass; level?: number }) => !equipLock(hero, level, item);
 
 export type HandSlot = "arma" | "secundaria";
+export type BodySlot = "cabeca" | "peito" | "luvas" | "botas";
 
 export interface ItemState {
   id: number;
@@ -363,9 +424,14 @@ export interface PlayerState {
   equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado
   bag: ItemState[]; // mochila (até BAG_SIZE)
   gold: number; // ouro (moeda do mercado)
+  attributes: Attributes; // pontos de status já gastos
   // o que aparece no corpo (vai para todos os jogadores; `equipment` só vai para o dono).
   // Mãos: modelo e raridade. cabeca/peito: tem algo equipado? (sem nada, o herói parece um mendigo)
-  held: Partial<Record<HandSlot, { model: string; rarity: Rarity; upgrade?: number }>> & { cabeca?: boolean; peito?: boolean };
+  held: Partial<Record<HandSlot, { model: string; rarity: Rarity; upgrade?: number; material?: string }>> & {
+    cabeca?: boolean;
+    peito?: boolean;
+    parts?: Partial<Record<BodySlot, string>>; // material do que cobre cada parte do corpo (cor)
+  };
   ult: number; // carga da super magia (0..ULT_MAX)
   ultActive: boolean;
   dashReady: number; // 0..1 (1 = pronto)
@@ -435,6 +501,7 @@ export interface DropState {
   kind: "item" | "pocao";
   rarity?: Rarity;
   model?: string; // modelo 3D do item (ver ItemState.model)
+  material?: string; // cor do item no chão
   x: number;
   y: number;
 }
@@ -497,6 +564,8 @@ export interface ClientToServer {
   sell: (itemId: number) => void; // vende um item da mochila
   sellMany: (itemIds: number[]) => void; // vende vários de uma vez
   upgrade: (itemId: number) => void; // ferreiro: melhora uma arma equipada ou da mochila
+  attribute: (key: AttrKey) => void; // gasta um ponto de status
+  attributeReset: () => void; // devolve todos os pontos de status
   // medidor de ping (só diagnóstico): o servidor chama `ack` na hora e o cliente mede o tempo de ida e volta.
   // O nome não é "ping" porque ping/pong são do próprio Engine.io.
   // O ack devolve o relógio do servidor (Date.now()) para o cliente medir a idade dos snapshots.

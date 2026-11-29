@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { AbilityKey, HeroId, PlayerState } from "../../../shared/src/protocol";
 import { instantiateStatic } from "./assets";
 import { itemModelPath } from "./icons";
+import { tintObject } from "./materialTint";
 import { S } from "./stage";
 import { createGltfEnemyModel, createGltfPlayerModel } from "./gltfModels";
 import { marcarBrilho } from "../mapa/posProcesso";
@@ -839,10 +840,11 @@ export function createChestModel(tier: number): Model & { setOpen(open: boolean)
   };
 }
 
-export function createItemDropModel(rarity: string, color: number, model?: string): Model {
+export function createItemDropModel(rarity: string, color: number, model?: string, material?: string): Model {
   const root = new THREE.Group();
   const chest = new THREE.Group();
   const item3d = model ? instantiateStatic(itemModelPath(model), 1.15) : null;
+  if (item3d) tintObject(item3d, material); // cor do material (o programa de shader é reaproveitado)
   const bodyMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x5a3a1a, flatShading: true });
   const base = new THREE.Mesh(geo.box, bodyMat);

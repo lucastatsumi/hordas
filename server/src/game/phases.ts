@@ -15,16 +15,17 @@ export const NEXT_ROOM_DELAY = 20; // s depois do chefe, para pegar o loot
 export function phaseDifficulty(phase: number) {
   const steps = phase - 1; // quantas fases já passaram
   return {
-    hp: 1.2 + 0.45 * steps, // vida dos monstros
-    damage: 1.15 + 0.22 * steps,
+    hp: 1.7 + 0.65 * steps, // vida dos monstros
+    bossHp: 1.6, // chefes têm isso a mais de vida
+    damage: 1.5 + 0.32 * steps,
     gold: 1 + 0.25 * steps,
-    speed: Math.min(1.35, 1.05 + 0.04 * steps),
-    cooldown: Math.max(0.6, 1 - 0.06 * steps), // multiplica o intervalo entre ataques (menor = ataca mais)
-    windup: Math.max(0.7, 1 - 0.04 * steps), // multiplica o tempo de aviso antes do golpe
-    extraMobs: Math.min(2, Math.floor(steps / 2)), // monstros a mais por acampamento
-    eliteChance: Math.min(0.4, 0.07 * steps), // chance a mais de o acampamento ter líder elite
-    harderTypes: Math.min(0.6, 0.12 * steps), // chance de um monstro vir da zona mais perigosa
-    cunning: Math.min(1, 0.35 + 0.13 * steps), // mira adiantada e desvio de projéteis (0 a 1)
+    speed: Math.min(1.45, 1.12 + 0.05 * steps),
+    cooldown: Math.max(0.5, 0.88 - 0.07 * steps), // multiplica o intervalo entre ataques (menor = ataca mais)
+    windup: Math.max(0.6, 0.9 - 0.05 * steps), // multiplica o tempo de aviso antes do golpe
+    extraMobs: Math.min(2, 1 + Math.floor(steps / 2)), // monstros a mais por acampamento
+    eliteChance: Math.min(0.5, 0.12 + 0.08 * steps), // chance a mais de o acampamento ter líder elite
+    harderTypes: Math.min(0.7, 0.15 + 0.12 * steps), // chance de um monstro vir da zona mais perigosa
+    cunning: Math.min(1, 0.55 + 0.15 * steps), // mira adiantada e desvio de projéteis (0 a 1)
   };
 }
 

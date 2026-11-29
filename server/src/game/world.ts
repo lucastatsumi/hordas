@@ -54,7 +54,11 @@ function heldItems(p: Player) {
   const held: PlayerState["held"] = {};
   for (const slot of ["arma", "secundaria"] as const) {
     const it = p.equipment[slot];
-    if (it?.model) held[slot] = { model: it.model, rarity: it.rarity, upgrade: it.upgrade };
+    if (it?.model) held[slot] = { model: it.model, rarity: it.rarity, upgrade: it.upgrade, material: it.material };
+  }
+  for (const slot of ["cabeca", "peito", "luvas", "botas"] as const) {
+    const material = p.equipment[slot]?.material;
+    if (material) (held.parts ??= {})[slot] = material;
   }
   if (p.equipment.cabeca) held.cabeca = true;
   if (p.equipment.peito) held.peito = true;
@@ -89,6 +93,7 @@ export function toSnapshot(world: World): Snapshot {
       equipment: p.equipment,
       bag: p.bag,
       gold: p.gold,
+      attributes: p.attributes ?? {},
       held: heldItems(p),
       ult: Math.min(ULT_MAX, Math.floor(p.ult)),
       ultActive: p.ultT > 0,
@@ -116,7 +121,7 @@ export function toSnapshot(world: World): Snapshot {
     orbs: players.flatMap((p) =>
       p.alive ? orbPositions(p).map((o, i) => ({ id: `${p.id}-${i}`, x: r(o.x), y: r(o.y) })) : [],
     ),
-    drops: world.drops.map((d) => ({ id: d.id, kind: d.kind, rarity: d.item?.rarity, model: d.item?.model, x: r(d.x), y: r(d.y) })),
+    drops: world.drops.map((d) => ({ id: d.id, kind: d.kind, rarity: d.item?.rarity, model: d.item?.model, material: d.item?.material, x: r(d.x), y: r(d.y) })),
     chests: world.chests.map((c) => ({ id: c.id, x: r(c.x), y: r(c.y), tier: c.tier, open: c.open })),
     fx: world.fx,
     notices: world.notices,

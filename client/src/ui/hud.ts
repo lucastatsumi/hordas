@@ -16,6 +16,14 @@ import {
   spellInfo,
   equipLock,
   itemTitle,
+  ATTRIBUTES,
+  MATERIAL_COLORS,
+  MATERIAL_TIERS,
+  materialSets,
+  setName,
+  freePoints,
+  spentPoints,
+  type AttrKey,
   PASSIVES,
   STAT_INFO,
   ultInfo,
@@ -39,7 +47,9 @@ export type InventoryAction =
   | { kind: "unequip"; slot: EquipSlot }
   | { kind: "discard"; itemId: number }
   | { kind: "sell"; itemId: number }
-  | { kind: "sellMany" }; // abre a janela de venda em quantidade
+  | { kind: "sellMany" } // abre a janela de venda em quantidade
+  | { kind: "attribute"; key: AttrKey } // gasta um ponto de status
+  | { kind: "attributeReset" };
 
 // slot do corpo onde um item da mochila entraria (para comparar)
 function targetSlot(me: PlayerState, item: ItemState): EquipSlot {
@@ -53,8 +63,24 @@ const slotOf = (it: ItemState) => SLOT_INFO[it.slot === "anel" ? "anel1" : it.sl
 
 // imagem 3D do item (se tiver modelo) ou o emoji do lugar
 export function iconHtml(it: ItemState) {
-  const url = itemIcon(it.model);
-  return url ? `<img class="ico-img" src="${url}" alt="">` : slotOf(it).icon;
+  const url = itemIcon(it.model, it.material);
+  // sem modelo 3D, o próprio desenho vira uma silhueta na cor do material
+  const icon = url ? `<img class="ico-img" src="${url}" alt="">` : it.material ? `<span class="mat-emoji">${slotOf(it).icon}</span>` : slotOf(it).icon;
+  const color = it.material ? MATERIAL_COLORS[it.material] : undefined;
+  return color === undefined ? icon : `<span class="mat-ico" style="--m:#${color.toString(16).padStart(6, "0")}">${icon}</span>`;
+}
+
+// conjuntos de material do que está equipado, com o que vale agora e quanto falta
+function setsHtml(me: PlayerState) {
+  const sets = materialSets(me.equipment).filter((s) => s.count >= 2);
+  if (!sets.length) return `<div class="set empty">Equipe 3 peças do mesmo degrau de material para ganhar bônus de conjunto.</div>`;
+  return sets
+    .map((s) => {
+      const active = Object.keys(s.bonuses).length;
+      const next = s.next ? `Próximo bônus com ${s.next} peças` : "Conjunto completo!";
+      return `<div class="set${active ? " on" : ""}"><b>✨ Conjunto nível ${MATERIAL_TIERS[s.tier].level} · ${s.count} peças</b><small>${esc(setName(s.tier))}</small>${active ? `<small class="bonus">${formatBonuses(s.bonuses)}</small>` : ""}<small>${next}</small></div>`;
+    })
+    .join("");
 }
 
 // o que o item tem de especial: a super (R) das armas e a passiva dos míticos
@@ -86,6 +112,7 @@ export class Hud {
   // item selecionado no inventário: um slot do corpo ou um item da mochila
   private selected: { slot: EquipSlot } | { itemId: number } | null = null;
   private confirmSell: number | null = null; // item valioso esperando o segundo clique para vender
+  private confirmReset = false; // "Zerar" pontos esperando o segundo clique
   private me: PlayerState | null = null;
 
   constructor(
@@ -105,11 +132,13 @@ export class Hud {
         <div class="panel-title">STATUS <span class="key">C</span></div>
         <div class="stats"></div>
         <div class="panel-title items-title">EQUIPADOS</div>
+        <div class="sets"></div>
         <div class="items"></div>
       </div>
       <div class="inv">
         <div class="panel-title">🎒 INVENTÁRIO <span class="key">I</span><button class="inv-close" type="button">✕</button></div>
         <div class="inv-slots"></div>
+        <div class="inv-sets"></div>
         <div class="panel-title inv-bag-title">MOCHILA</div>
         <button class="inv-sellmany" type="button">💰 Vender vários / vender tudo</button>
         <div class="inv-bag"></div>
@@ -160,6 +189,20 @@ export class Hud {
     }
 
     this.q(".panel-toggle").addEventListener("click", () => this.togglePanel());
+    // botões do upgrade de status
+    this.q(".panel").addEventListener("click", (e) => {
+      const t = (e.target as HTMLElement).closest("button");
+      if (!t) return;
+      t.blur(); // senão Espaço (pular) clicaria de novo no botão
+      if (t.dataset.attr) {
+        this.confirmReset = false;
+        this.onInventory({ kind: "attribute", key: t.dataset.attr as AttrKey });
+      } else if (t.hasAttribute("data-attr-reset")) {
+        // zerar pede um segundo clique
+        if (this.confirmReset) this.onInventory({ kind: "attributeReset" });
+        this.confirmReset = !this.confirmReset;
+      }
+    });
     this.q(".inv-toggle").addEventListener("click", () => this.toggleInventory());
     this.q(".inv-close").addEventListener("click", () => this.toggleInventory(false));
     this.q(".inv-sellmany").addEventListener("click", (e) => {
@@ -242,7 +285,7 @@ export class Hud {
     const mine = this.me && it.cls && it.cls === heroClass(this.me.hero);
     const material = `<small>${esc(materialText(it))}</small>`;
     const cls = material + (lock ? `<small class="cls-lock">🔒 ${lock}</small>` : mine ? `<small class="cls-ok">⭐ Da sua classe: +25% nos bônus</small>` : "");
-    const img = itemIcon(it.model);
+    const img = itemIcon(it.model, it.material);
     return `<div class="item" style="--c:${r.css}">${img ? `<img class="item-img" src="${img}" alt="">` : ""}<b>${esc(itemTitle(it))}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small>${passiveHtml(it)}${cls}</div>`;
   }
 
@@ -295,6 +338,7 @@ export class Hud {
     }
 
     this.set(".inv-slots", "html", slots);
+    this.set(".inv-sets", "html", setsHtml(me));
     this.set(".inv-bag-title", "text", `MOCHILA (${me.bag.length}/${BAG_SIZE})`);
     this.set(".inv-bag", "html", bag);
     this.set(".inv-detail", "html", detail);
@@ -385,18 +429,29 @@ export class Hud {
       this.set(".boss-fill", "width", `${(s.boss.hp / s.boss.maxHp) * 100}%`);
     }
 
-    // atributos
-    this.set(
-      ".stats",
-      "html",
-      (Object.keys(STAT_INFO) as StatKey[])
-        .map((k) => `<div class="stat"><span>${STAT_INFO[k].label}</span><b>${STAT_INFO[k].format(me.stats[k])}</b></div>`)
-        .join(""),
-    );
+    // atributos, com o upgrade de status (pontos ganhos por nível)
+    const points = freePoints(me.level, me.attributes);
+    const spent = spentPoints(me.attributes);
+    const header = `<div class="points${points ? " has" : ""}"><span>⭐ Pontos: <b>${points}</b></span>${
+      spent ? `<button type="button" data-attr-reset>${this.confirmReset ? "Confirmar?" : "Zerar"}</button>` : ""
+    }</div>`;
+    const rows = (Object.keys(STAT_INFO) as StatKey[]).map((k) => {
+      const attr = k === "pickup" ? undefined : ATTRIBUTES[k];
+      const used = k === "pickup" ? 0 : (me.attributes[k] ?? 0);
+      const full = !!attr && used >= attr.max;
+      const button = attr
+        ? `<button type="button" data-attr="${k}"${!points || full ? " disabled" : ""} title="+${attr.step} ${STAT_INFO[k].label} por ponto (${used}/${attr.max})">${full ? "✔" : "+"}</button>`
+        : "<i></i>";
+      return `<div class="stat"><span>${STAT_INFO[k].label}${used ? ` <small>${used}</small>` : ""}</span><b>${STAT_INFO[k].format(me.stats[k])}</b>${button}</div>`;
+    });
+    this.set(".stats", "html", header + rows.join(""));
+    this.set(".panel-toggle", "text", points ? `📜 Status (+${points})` : "📜 Status");
+    this.toggle(".panel-toggle", "has", points > 0);
 
     // equipados (resumo no painel de status)
     const equipped = EQUIP_SLOTS.map((slot) => me.equipment[slot]).filter((it): it is ItemState => !!it);
     this.set(".items-title", "text", `EQUIPADOS (${equipped.length}/${EQUIP_SLOTS.length})`);
+    this.set(".sets", "html", equipped.length ? setsHtml(me) : "");
     this.set(
       ".items",
       "html",
