@@ -2,7 +2,7 @@
 // Cenário medieval com modelos .glb (CC0): árvores da arena, pedras da borda, acampamento no centro e vila fora do mapa.
 // A posição dos sólidos vem do mesmo cenário compartilhado que o servidor usa.
 import * as THREE from "three";
-import { ARENA, CAMP, CAMP_FIRE, LAIRS, VILLAGE, type SceneItem, type SolidBatch, type TreePosition } from "../../../shared/src/scenery";
+import { ARENA, CAMP, CAMP_FIRE, LAIRS, SCENE_HEIGHT, SCENE_WIDTH, VILLAGE, type SceneItem, type SolidBatch, type TreePosition } from "../../../shared/src/scenery";
 import { addInstanced, getAsset } from "./assets";
 import { VEGETACAO_FILES, addArbustosVariados, addArvoresVariadas } from "../mapa/vegetacao";
 
@@ -56,10 +56,56 @@ export function addSolidBatches(scene: THREE.Scene, batches: SolidBatch[]) {
 export function addCamp(scene: THREE.Scene) {
   addSolidBatches(scene, CAMP.solids);
   addInstanced(scene, f("banner"), CAMP.banners, 3.2);
+  addCampWayfinding(scene);
   const fire = new THREE.PointLight(0xff9a3c, 12, 14, 1.6);
   fire.position.set(CAMP_FIRE.x, 1.2, CAMP_FIRE.z);
   fire.userData.fogueira = { y: 0.25, s: 1.4 }; // chama/brasas e a luz tremendo: mapa/ambiente.ts
   scene.add(fire);
+}
+
+// Um aro baixo de pedra marca a praça sem fechar as quatro entradas nem criar novas colisões.
+function addCampWayfinding(scene: THREE.Scene) {
+  const centerX = SCENE_WIDTH / 2;
+  const centerZ = SCENE_HEIGHT / 2;
+  const radius = 15.4;
+  const pavers: number[] = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = (i / 48) * Math.PI * 2;
+    const atGate = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2].some((gate) => {
+      const delta = Math.atan2(Math.sin(angle - gate), Math.cos(angle - gate));
+      return Math.abs(delta) < 0.18;
+    });
+    if (!atGate) pavers.push(angle);
+  }
+
+  const stones = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.9, 0.14, 0.58),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, flatShading: true }),
+    pavers.length,
+  );
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
+  pavers.forEach((angle, index) => {
+    const x = centerX + Math.cos(angle) * radius;
+    const z = centerZ + Math.sin(angle) * radius;
+    matrix.compose(
+      new THREE.Vector3(x, 0.08, z),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle + Math.PI / 2),
+      new THREE.Vector3(1, 1, 1),
+    );
+    stones.setMatrixAt(index, matrix);
+    stones.setColorAt(index, color.setHSL(0.12 + (index % 4) * 0.012, 0.12, 0.49 + (index % 3) * 0.035));
+  });
+  stones.receiveShadow = true;
+  scene.add(stones);
+
+  const torches = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2].map((angle) => ({
+    x: centerX + Math.cos(angle) * 17.2,
+    z: centerZ + Math.sin(angle) * 17.2,
+    rot: -angle,
+    scale: 1,
+  }));
+  addInstanced(scene, "/models/props/torch_lit.glb", torches, 2.2);
 }
 
 // vila fora do mapa (atrás das pedras do norte), só paisagem

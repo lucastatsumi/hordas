@@ -179,20 +179,20 @@ function lerp(out: RGB, a: RGB, b: RGB, t: number) {
 }
 
 const C = {
-  grass: hex(0x6aae48),
-  grassLight: hex(0x8fc65a),
-  grassDark: hex(0x4e8f3a),
-  grassDry: hex(0x9aa752), // zonas longe: mais seca
-  grassDeep: hex(0x4a7a36), // zona 3: mais escura
-  forest: hex(0x3f6430), // chão da floresta
-  litter: hex(0x6a5a34), // folhas secas
-  dirt: hex(0xa8845a),
-  dirtDark: hex(0x8a6a44),
-  dirtWorn: hex(0xbf9c6c),
-  gravel: hex(0x958a76),
-  stone: hex(0x9d9787),
-  stoneDark: hex(0x6e6a62),
-  scorched: hex(0x5a4e44),
+  grass: hex(0x719b55),
+  grassLight: hex(0xa3bd76),
+  grassDark: hex(0x456b49),
+  grassDry: hex(0xb0925c), // charneca dourada da zona 2
+  grassDeep: hex(0x405b58), // bosque frio da zona 3
+  forest: hex(0x30483d), // chão da floresta
+  litter: hex(0x776044), // folhas secas
+  dirt: hex(0xb18b60),
+  dirtDark: hex(0x795a40),
+  dirtWorn: hex(0xc6a16a),
+  gravel: hex(0x918f84),
+  stone: hex(0x9b9b8e),
+  stoneDark: hex(0x5e6861),
+  scorched: hex(0x4e4140),
 };
 
 function paintColorMap(size: number, pad: number) {
@@ -206,6 +206,7 @@ function paintColorMap(size: number, pad: number) {
 
   // trilhas: carimba a "força" da trilha só nos pixels perto de cada segmento (barato)
   const trail = new Float32Array(size * size);
+  const trailShoulder = new Float32Array(size * size);
   for (const s of makeTrails()) {
     const wMax = Math.max(s.w0, s.w1) + 1.5;
     const i0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - wMax + pad) / k));
@@ -222,9 +223,11 @@ function paintColorMap(size: number, pad: number) {
         const t = clamp01(((x - s.ax) * dx + (z - s.az) * dz) / l2);
         const d = len2(x - (s.ax + dx * t), z - (s.az + dz * t));
         const w = s.w0 + (s.w1 - s.w0) * t;
-        const v = 1 - smooth(w * 0.45, w, d);
         const idx = j * size + i;
+        const v = 1 - smooth(w * 0.45, w, d);
         if (v > trail[idx]) trail[idx] = v;
+        const shoulder = smooth(w, w + 0.35, d) * (1 - smooth(w + 0.35, w + 1.45, d));
+        if (shoulder > trailShoulder[idx]) trailShoulder[idx] = shoulder;
       }
     }
   }
@@ -249,9 +252,12 @@ function paintColorMap(size: number, pad: number) {
       // --- grama: base + manchas claras/escuras, mudando com a zona ---
       lerp(c, C.grass, C.grassLight, smooth(0.5, 0.78, big));
       lerp(c, c, C.grassDark, smooth(0.55, 0.8, mid) * 0.7);
-      const dry = smooth(ZONE2_R - 6, ZONE3_R + 6, dc + edgeN * 4) * smooth(0.35, 0.65, big);
-      lerp(c, c, C.grassDry, dry * 0.5);
-      lerp(c, c, C.grassDeep, smooth(ZONE3_R - 4, ZONE3_R + 18, dc + edgeN * 4) * (1 - smooth(0.4, 0.7, big)) * 0.55);
+      const zone2 = smooth(ZONE2_R - 18, ZONE2_R + 18, dc + edgeN * 7);
+      const zone3 = smooth(ZONE3_R - 20, ZONE3_R + 22, dc + edgeN * 7);
+      const heath = zone2 * (1 - zone3) * smooth(0.25, 0.7, big);
+      lerp(c, c, C.grassDry, heath * 0.78);
+      const deepWood = zone3 * (0.58 + (1 - smooth(0.38, 0.72, mid)) * 0.28);
+      lerp(c, c, C.grassDeep, deepWood);
       // grama pisada (mais clara e amarelada) em volta das tendas do acampamento
       lerp(c, c, C.grassDry, (1 - smooth(10, 17, dc + edgeN * 2)) * 0.35);
 
@@ -298,6 +304,8 @@ function paintColorMap(size: number, pad: number) {
 
       // --- trilhas e praça de terra batida em volta da fogueira ---
       const dirt = Math.max(trail[j * size + i], 1 - smooth(4.5, 8, dc + edgeN * 1.4 + (mid - 0.5) * 2.5));
+      const shoulder = trailShoulder[j * size + i];
+      if (shoulder > 0.01) lerp(c, c, C.dirtDark, shoulder * 0.62);
       if (dirt > 0.01) {
         lerp(t1, C.dirt, C.dirtDark, smooth(0.4, 0.75, mid));
         lerp(t1, t1, C.dirtWorn, smooth(0.7, 1, dirt) * 0.5 * fine);
