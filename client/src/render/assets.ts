@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import { GAME_VERSION } from "../version";
 
 export interface Asset {
   scene: THREE.Object3D;
@@ -23,7 +24,8 @@ export async function loadAssets(paths: string[], onProgress?: (done: number, to
   await Promise.all(
     [...new Set(paths)].map(async (path) => {
       try {
-        const gltf = await loader.loadAsync(path);
+        const url = GAME_VERSION ? `${path}?v=${GAME_VERSION}` : path;
+        const gltf = await loader.loadAsync(url);
         const scene = gltf.scene;
         scene.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(scene, true);

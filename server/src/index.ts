@@ -26,6 +26,22 @@ const TYPES: Record<string, string> = {
 };
 
 const http = createServer((req, res) => {
+  if (req.url?.split("?", 1)[0] === "/version.json") {
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+    try {
+      const version = readFileSync(join(DIST, "version.json"));
+      res.writeHead(200, { "Content-Type": TYPES[".json"] });
+      res.end(version);
+    } catch {
+      res.writeHead(404).end();
+    }
+    return;
+  }
+
   if (!existsSync(DIST)) {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Servidor do Hordas Online rodando (cliente não compilado: rode npm run build)");
@@ -42,7 +58,7 @@ const http = createServer((req, res) => {
   res.writeHead(200, {
     "Content-Type": TYPES[ext] ?? "application/octet-stream",
     // arquivos com hash no nome (assets/) e modelos mudam pouco: guarda no cache do navegador
-    "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=86400",
+    "Cache-Control": ext === ".html" ? "no-store" : "public, max-age=86400",
   });
   res.end(readFileSync(file));
 });

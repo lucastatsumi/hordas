@@ -47,6 +47,10 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Aviso de nova versão no navegador** — @Fuzy / Codex
+  - **A (servidor)** disponibiliza `/version.json` somente para leitura, com `Cache-Control: no-store`.
+  - **C (cliente)** detecta o build publicado e oferece **Atualizar jogo** para recarregar a aba e os assets.
+
 - [x] **Coordenadores de agentes (Claude Code + Codex)** — @Fuzy (master) / Claude — branch: lucastatsumi/feat-coordenadores-agentes
   - **Claude Code:** `.claude/agents/coordenador.md` (rode `claude --agent coordenador`) + `.claude/agents/executor.md`. Lê o `TASKS.md`, monta um lote de até 3 tarefas sem arquivos em comum, reserva na main, roda um executor por tarefa em worktree isolado, **revisa** e, se aprovado, envia **direto como commit para a `main`** (para B, abre PR).
   - **Codex:** `AGENTS.md` (aponta para o CLAUDE.md), skill `.agents/skills/coordenador/SKILL.md` (digite `$coordenador`), papel `executor` em `.codex/config.toml` + `.codex/agents/executor.toml` (máx. 3 agentes). Cada executor usa um worktree em `.worktrees/` (no `.gitignore`). Precisa de `codex --trust` no projeto.

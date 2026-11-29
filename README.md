@@ -14,6 +14,12 @@ Escolher nome: http://localhost:5173/?nome=Fulano
 
 Na mesma rede Wi-Fi, os amigos podem abrir `http://SEU-IP:5173`.
 
+## Atualizar o jogo no navegador
+
+Em produção, a aba consulta `/version.json` ao abrir, ao voltar para a página e a cada 30 segundos enquanto está visível. Quando a hospedagem passa a servir outro build, aparece **Atualizar jogo**. O botão recarrega a aba com os arquivos da versão publicada e sai da partida atual. Abas abertas antes do primeiro deploy com esse recurso precisam ser recarregadas uma vez.
+
+Na fork, a publicação no Raspberry Pi continua a cargo do [workflow da `main`](.github/workflows/deploy.yml). A consulta de versão só lê o identificador do build servido pelo mesmo endereço da página. Se hospedar o cliente separadamente, publique também o `version.json` do build e sirva esse arquivo e o HTML com `Cache-Control: no-store`. O aviso fica desativado no servidor de desenvolvimento do Vite.
+
 ## Como os 3 trabalham juntos
 
 Leia `CLAUDE.md` (regras) e `TASKS.md` (quem está fazendo o quê).
