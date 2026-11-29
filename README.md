@@ -16,7 +16,7 @@ Na mesma rede Wi-Fi, os amigos podem abrir `http://SEU-IP:5173`.
 
 ## Atualizar o jogo no navegador
 
-Em produção, a aba consulta `/version.json` ao abrir, ao voltar para a página e a cada 30 segundos enquanto está visível. Quando a hospedagem passa a servir outro build, aparece **Atualizar jogo**. O botão recarrega a aba com os arquivos da versão publicada e sai da partida atual. Abas abertas antes do primeiro deploy com esse recurso precisam ser recarregadas uma vez.
+Em produção, a aba consulta `/version.json` ao abrir, ao focar ou voltar para a página e a cada 20 segundos enquanto está visível (sem cache, com `?t=` na consulta). Quando a hospedagem passa a servir outro build, aparece **Atualizar jogo**. O botão recarrega a aba com os arquivos da versão publicada e sai da partida atual. Abas abertas antes do primeiro deploy com esse recurso precisam ser recarregadas uma vez.
 
 O [workflow da `main`](.github/workflows/deploy-public.yml) envia o commit ao Raspberry Pi por meio da branch `deploy/public-main` na fork privada, onde o runner de produção executa o deploy. A consulta de versão só lê o identificador do build servido pelo mesmo endereço da página. Se hospedar o cliente separadamente, publique também o `version.json` do build e sirva esse arquivo e o HTML com `Cache-Control: no-store`. O aviso fica desativado no servidor de desenvolvimento do Vite.
 
