@@ -8,6 +8,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 - [ ] Lag / ping alto do servidor: medir e corrigir (snapshot menor, perto do jogador, interpolação e predição no cliente) — @Fuzy (master) / Claude — branch: feat/lag-rede
 - [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
+- [ ] Corrigir o aviso "Atualizar jogo" (não aparece após deploy; precisa Ctrl+F5) — @Fuzy (master) / Claude — branch: fix/atualizar-jogo
 
 ## A fazer
 
