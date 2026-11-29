@@ -180,11 +180,16 @@ function animator(root: THREE.Object3D, clips: THREE.AnimationClip[]) {
 }
 
 // pisca ao tomar dano / azul quando congelado
-function flasher(materials: THREE.MeshStandardMaterial[], hex: number) {
+function flasher(materials: THREE.MeshStandardMaterial[], hex: number, preserveEmissive = false) {
   let left = 0;
   let base = 0x000000;
+  // Os materiais dos mobs podem ter brilho próprio mesmo fora do combate.
+  const original = preserveEmissive ? materials.map((m) => m.emissive.clone()) : [];
   const set = (h: number) => {
-    for (const m of materials) m.emissive.setHex(h);
+    materials.forEach((m, i) => {
+      if (h === 0 && original[i]) m.emissive.copy(original[i]);
+      else m.emissive.setHex(h);
+    });
   };
   return {
     flash() {
@@ -243,7 +248,7 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
   const anim = animator(inst.root, inst.clips);
   anim.play("idle", 0);
   anim.mixer.setTime(Math.random() * 2); // cada um num ponto da animação (não ficam sincronizados)
-  const f = flasher(inst.materials, 0xffffff);
+  const f = flasher(inst.materials, 0xffffff, true);
   let dying = false;
 
   const model: Model = {
