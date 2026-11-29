@@ -18,7 +18,7 @@ export function phaseDifficulty(phase: number) {
     hp: 1.7 + 0.65 * steps, // vida dos monstros
     bossHp: 1.6, // chefes têm isso a mais de vida
     damage: 1.5 + 0.32 * steps,
-    gold: 1 + 0.25 * steps,
+    gold: 1 + 0.5 * steps, // ouro de monstros, chefes e baús
     speed: Math.min(1.45, 1.12 + 0.05 * steps),
     cooldown: Math.max(0.5, 0.88 - 0.07 * steps), // multiplica o intervalo entre ataques (menor = ataca mais)
     windup: Math.max(0.6, 0.9 - 0.05 * steps), // multiplica o tempo de aviso antes do golpe
@@ -67,7 +67,8 @@ function enterNextRoom(world: World) {
     p.dashT = 0;
     p.invulnT = 3;
   }
-  announce(world, `⚔️ FASE ${world.phase}: ${ROOMS[roomIndex(world.phase)]}! Os monstros ficaram mais fortes.`);
+  const gold = phaseDifficulty(world.phase).gold.toLocaleString("pt-BR");
+  announce(world, `⚔️ FASE ${world.phase}: ${ROOMS[roomIndex(world.phase)]}! Monstros mais fortes · 🪙 ouro ×${gold}`);
 }
 
 export function updatePhase(world: World) {

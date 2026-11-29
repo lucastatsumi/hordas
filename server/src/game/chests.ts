@@ -4,6 +4,7 @@
 import { WORLD, type Rarity } from "../../../shared/src/protocol";
 import { zoneAt } from "./enemies";
 import { dropGem, dropItem } from "./progression";
+import { phaseDifficulty } from "./phases";
 import type { Chest, World } from "./types";
 
 const OPEN_RANGE = 75; // px
@@ -50,8 +51,9 @@ function openChest(world: World, c: Chest, who: string) {
   world.fx.push({ kind: "bau", x: Math.round(c.x), y: Math.round(c.y), radius: 60 + c.tier * 20 });
   const name = c.tier === 3 ? "um baú dourado" : c.tier === 2 ? "um baú reforçado" : "um baú";
   const opener = world.players.get(who);
-  if (opener) opener.gold += loot.gold; // o ouro vai direto para quem abriu
-  world.notices.push({ playerId: who, text: `🗝️ Você abriu ${name}! 🪙 +${loot.gold}` });
+  const gold = Math.round(loot.gold * phaseDifficulty(world.phase).gold); // fases altas pagam mais
+  if (opener) opener.gold += gold; // o ouro vai direto para quem abriu
+  world.notices.push({ playerId: who, text: `🗝️ Você abriu ${name}! 🪙 +${gold}` });
 }
 
 export function updateChests(world: World) {
