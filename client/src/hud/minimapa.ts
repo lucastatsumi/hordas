@@ -24,6 +24,7 @@ const LAIRS = [
 const REDRAW_MS = 80; // ~12 quadros por segundo
 const ZOOMS = [260, 380, 550, 800, 1150]; // metade da largura que o minimapa mostra (px do mundo)
 const BASE_SIZE = 900; // resolução do fundo pré-desenhado (o mapa inteiro)
+const EDGE_SECTORS = 16; // direções em que os monstros distantes são agrupados na borda
 
 const COLORS = {
   grass: ["#5d8f3e", "#55833a", "#4b7535", "#3f6430"], // zona 0..3 (mais escuro = mais perigoso)
@@ -139,6 +140,39 @@ function drawArrow(ctx: Ctx, x: number, y: number, angle: number, size: number, 
   ctx.strokeStyle = "#10142a";
   ctx.stroke();
   ctx.restore();
+}
+
+// bola na borda do minimapa (quadrado) com uma ponta virada para onde está o alvo
+function drawEdgeMarker(ctx: Ctx, w: number, h: number, angle: number, u: number, r: number, color: string, letter = "") {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const half = Math.min(w, h) / 2 - 15 * u;
+  const d = half / Math.max(Math.abs(cos), Math.abs(sin));
+  let x = w / 2 + cos * d;
+  let y = h / 2 + sin * d;
+  // desvia do que fica por cima do mapa: botões de zoom, botão M e o "N" do norte
+  if (x > w - 48 * u && y > h - 72 * u) x = w - 48 * u;
+  if (x < 38 * u && y > h - 36 * u) y = h - 36 * u;
+  if (Math.abs(x - w / 2) < 14 * u && y < 28 * u) y = 28 * u;
+  // ponta (triângulo) encostada na bola, do lado do alvo
+  const tip = r + 7 * u;
+  ctx.beginPath();
+  ctx.moveTo(x + cos * tip, y + sin * tip);
+  ctx.lineTo(x + Math.cos(angle + 0.9) * (r + u), y + Math.sin(angle + 0.9) * (r + u));
+  ctx.lineTo(x + Math.cos(angle - 0.9) * (r + u), y + Math.sin(angle - 0.9) * (r + u));
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = u;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+  drawDot(ctx, x, y, r, color, "#fff", 1.2 * u);
+  if (!letter) return;
+  ctx.font = `bold ${r * 1.4}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#10142a";
+  ctx.fillText(letter, x, y + u * 0.5);
 }
 
 function drawDot(ctx: Ctx, x: number, y: number, r: number, fill: string, stroke = "rgba(0,0,0,0.75)", lw = 1.2) {
@@ -505,13 +539,34 @@ export class Minimap {
     }
     this.drawPlayers(ctx, toX, toY, u, s, me, false);
 
-    // marcador de borda: setinhas apontando para aliados fora do minimapa
+    // marcadores de borda: bola apontando a direção de quem está fora do minimapa
     if (s && me) {
+      const edge = (x: number, y: number, r: number, color: string, letter?: string) =>
+        drawEdgeMarker(ctx, W, H, Math.atan2(y - me.y, x - me.x), u, r * u, color, letter);
+      // monstros: uma bola por direção (são mais de 100: um por um viraria um anel sólido)
+      const far = new Map<number, { e: EnemyState; count: number }>();
+      const bosses: EnemyState[] = [];
+      for (const e of s.enemies) {
+        if (inView(e.x, e.y, 0)) continue;
+        if (e.boss) {
+          bosses.push(e);
+          continue;
+        }
+        const sector = Math.round((Math.atan2(e.y - me.y, e.x - me.x) / (Math.PI * 2)) * EDGE_SECTORS + EDGE_SECTORS) % EDGE_SECTORS;
+        const group = far.get(sector);
+        if (!group) far.set(sector, { e, count: 1 });
+        else {
+          group.count++;
+          // aponta para o mais perto daquela direção
+          if (Math.hypot(e.x - me.x, e.y - me.y) < Math.hypot(group.e.x - me.x, group.e.y - me.y)) group.e = e;
+        }
+      }
+      // quanto mais monstros naquela direção, maior a bola
+      for (const { e, count } of far.values()) edge(e.x, e.y, 3.4 + Math.min(count, 10) * 0.18, COLORS.enemy);
+      for (const e of bosses) edge(e.x, e.y, 6.5, COLORS.boss);
+      // jogadores: bola maior, na cor deles, com a inicial do nome
       for (const p of s.players) {
-        if (p.id === me.id || inView(p.x, p.y, -6 * u)) continue;
-        const a = Math.atan2(p.y - me.y, p.x - me.x);
-        const r = W / 2 - 7 * u;
-        drawArrow(ctx, W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, a, 5 * u, hex(this.colorOf(p.id)));
+        if (p.id !== me.id && !inView(p.x, p.y, 0)) edge(p.x, p.y, 7.5, hex(this.colorOf(p.id)), p.name.charAt(0).toUpperCase());
       }
     }
     // norte
