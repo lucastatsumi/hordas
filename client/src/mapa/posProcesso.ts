@@ -37,7 +37,14 @@ export const temBloom = (q: Qualidade) => q !== "baixa";
  * 1 sem bloom; > 1 com bloom, para passarem do limiar e "acenderem". Use direto como uniform.
  */
 export const brilhoBloom = { value: 1 };
-const BRILHO_SHADER = 1.6;
+
+/**
+ * 1 quando a cena vai pelo pós (alta/media): aí a tela é desenhada num alvo linear e o OutputPass converte para sRGB.
+ * Shaders próprios que escrevem cor "pronta" (sem #include <colorspace_fragment>) precisam passar a cor para linear,
+ * senão ela é convertida duas vezes e fica lavada (a chama da fogueira ficava quase branca).
+ */
+export const saidaLinear = { value: 0 };
+const BRILHO_SHADER = 1.3;
 
 // materiais que devem brilhar (o bloom só pega o que passa de ~1.0 de luz)
 const brilhantes: { mat: THREE.Material; cor?: THREE.Color; emissivo?: number; k: number }[] = [];
@@ -89,13 +96,23 @@ export function criarPosProcesso(renderer: THREE.WebGLRenderer, scene: THREE.Sce
     const h = window.innerHeight;
     renderer.setPixelRatio(qual === "alta" ? Math.min(window.devicePixelRatio, 2) : Math.min(window.devicePixelRatio, 1));
     renderer.setSize(w, h);
-    composer.setPixelRatio(renderer.getPixelRatio());
+    // "media": o pós roda em 75% da resolução e sem MSAA (em placa integrada é o que mais pesa); "alta": cheio e MSAA 4x
+    const media = qual === "media";
+    const amostras = media ? 0 : 4;
+    for (const rt of [composer.renderTarget1, composer.renderTarget2]) {
+      if (rt.samples !== amostras) {
+        rt.samples = amostras;
+        rt.dispose(); // o three recria com o novo número de amostras
+      }
+    }
+    composer.setPixelRatio(renderer.getPixelRatio() * (media ? 0.75 : 1));
     composer.setSize(w, h); // o bloom já trabalha em meia resolução
   };
   aoMudarQualidade((q) => {
     qual = q;
     aplicarBrilho(temBloom(q));
     brilhoBloom.value = temBloom(q) ? BRILHO_SHADER : 1;
+    saidaLinear.value = temBloom(q) ? 1 : 0;
     ajustar();
   });
 

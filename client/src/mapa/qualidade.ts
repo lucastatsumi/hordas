@@ -1,7 +1,7 @@
 // Dono: C — Fuzy (visual)
 // Qualidade gráfica do mapa (um só lugar para todos os módulos de client/src/mapa/).
 //  - "alta":  bloom + vinheta, sombras 2048, tela retina, grama/flores cheias, vento, todas as partículas
-//  - "media": bloom + vinheta, sombras 1024, sem retina, ~60% da grama, menos partículas
+//  - "media": bloom + vinheta (pós em 75% da resolução, sem MSAA), sombras 1024, sem retina, ~60% da grama, menos partículas
 //  - "baixa": sem pós-processamento, sombras 1024, ~30% da grama, sem vento, quase sem partículas
 // Escolha: ?qualidade=baixa|media|alta na URL (também aceita ?q=), ou F8 durante o jogo (alta → media → baixa).
 // Fica salvo no navegador (localStorage "qualidade").

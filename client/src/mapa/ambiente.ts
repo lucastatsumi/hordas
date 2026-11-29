@@ -9,7 +9,7 @@
 // Chamas, brasas e halos usam brilhoBloom (posProcesso.ts) para acender no bloom quando ele está ligado.
 import * as THREE from "three";
 import { criarAgua } from "./agua";
-import { brilhoBloom } from "./posProcesso";
+import { brilhoBloom, saidaLinear } from "./posProcesso";
 import { aoMudarQualidade, porQualidade, QUALIDADE } from "./qualidade";
 
 /** Marca de fogueira: altura da base da chama e escala (x/z vêm da posição do objeto marcado). */
@@ -38,6 +38,15 @@ const NOISE = /* glsl */ `
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
   }
 `;
+
+// cor de saída dos shaders daqui: com o pós ligado a cor vai para linear (ver saidaLinear em posProcesso.ts)
+function comSaida<M extends THREE.ShaderMaterial>(mat: M): M {
+  mat.uniforms.uSaidaLinear = saidaLinear;
+  mat.fragmentShader =
+    "uniform float uSaidaLinear;\nvec3 saida(vec3 c) { return uSaidaLinear > 0.5 ? pow(max(c, 0.0), vec3(2.2)) : c; }\n" +
+    mat.fragmentShader;
+  return mat;
+}
 
 export function criarAmbiente(scene: THREE.Scene): Ambiente {
   updatePointScale();
@@ -229,7 +238,9 @@ function makeFlames(fires: { pos: THREE.Vector3; s: number; phase: number }[], t
         vec3 col = vec3(0.95, 0.25, 0.08);
         col = mix(col, vec3(1.0, 0.55, 0.1), step(0.28, f));
         col = mix(col, vec3(1.0, 0.92, 0.45), step(0.55, f));
-        gl_FragColor = vec4(col * 1.25 * uBrilho, 1.0);
+        // só metade do reforço: mais que isso o ACES lava a chama para branco e some o vermelho/laranja
+        gl_FragColor = vec4(col * 1.15 * mix(1.0, uBrilho, 0.5), 1.0);
+        gl_FragColor.rgb = saida(gl_FragColor.rgb);
         #include <fog_fragment>
       }
     `,
@@ -238,7 +249,7 @@ function makeFlames(fires: { pos: THREE.Vector3; s: number; phase: number }[], t
   });
   mat.uniforms.uTime = time;
   mat.uniforms.uBrilho = brilhoBloom;
-  return noCull(new THREE.Mesh(g, mat));
+  return noCull(new THREE.Mesh(g, comSaida(mat)));
 }
 
 // mancha de luz alaranjada no chão em volta da fogueira (aditiva, pulsando com a chama)
@@ -277,13 +288,14 @@ function makeGlows(fires: { pos: THREE.Vector3; s: number; phase: number }[], ti
         float k = 0.85 + 0.15 * sin(uTime * 11.0 + vPhase) * sin(uTime * 4.1 + vPhase * 0.3);
         float a = pow(max(1.0 - d, 0.0), 2.2) * 0.35 * k;
         gl_FragColor = vec4(vec3(1.0, 0.55, 0.2) * a, 1.0);
+        gl_FragColor.rgb = saida(gl_FragColor.rgb);
       }
     `,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  return noCull(new THREE.Mesh(geo, mat));
+  return noCull(new THREE.Mesh(geo, comSaida(mat)));
 }
 
 // brasas subindo de cada fogueira (Points; ciclo de vida calculado no shader)
@@ -330,6 +342,7 @@ function makeEmbers(fires: { pos: THREE.Vector3; s: number }[], perFire: number,
         if (d > 1.0) discard;
         vec3 col = mix(vec3(1.0, 0.85, 0.35), vec3(1.0, 0.3, 0.05), vLife);
         gl_FragColor = vec4(col * (1.0 - d * 0.5) * uBrilho, 1.0 - smoothstep(0.6, 1.0, vLife));
+        gl_FragColor.rgb = saida(gl_FragColor.rgb);
       }
     `,
     transparent: true,
@@ -337,7 +350,7 @@ function makeEmbers(fires: { pos: THREE.Vector3; s: number }[], perFire: number,
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   });
-  return noCull(new THREE.Points(g, mat));
+  return noCull(new THREE.Points(g, comSaida(mat)));
 }
 
 // cristais roxos em volta dos covis dos chefes (mesmas posições do servidor: 380 px dos cantos)
@@ -416,6 +429,7 @@ function makeHalos(spots: { x: number; z: number; y: number; cor: number; size: 
         float pulse = 0.75 + 0.25 * sin(uTime * 2.2 + vPhase);
         float a = pow(max(1.0 - d, 0.0), 2.5) * 0.55 * pulse;
         gl_FragColor = vec4(vColor * a * mix(1.0, uBrilho, 0.5), 1.0);
+        gl_FragColor.rgb = saida(gl_FragColor.rgb);
         #include <fog_fragment>
       }
     `,
@@ -427,7 +441,7 @@ function makeHalos(spots: { x: number; z: number; y: number; cor: number; size: 
   });
   mat.uniforms.uTime = time;
   mat.uniforms.uBrilho = brilhoBloom;
-  return noCull(new THREE.Mesh(g, mat));
+  return noCull(new THREE.Mesh(g, comSaida(mat)));
 }
 
 // ---------- partículas em volta da câmera ----------
@@ -458,7 +472,7 @@ function seedPoints(n: number, yMin: number, yMax: number) {
 }
 
 function particleMaterial(vertex: string, fragment: string, time: { value: number }, center: { value: THREE.Vector3 }, additive: boolean) {
-  return new THREE.ShaderMaterial({
+  return comSaida(new THREE.ShaderMaterial({
     uniforms: { uTime: time, uCenter: center, uScale: pointScale },
     vertexShader: vertex,
     fragmentShader: fragment,
@@ -466,7 +480,7 @@ function particleMaterial(vertex: string, fragment: string, time: { value: numbe
     depthWrite: false,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     toneMapped: false,
-  });
+  }));
 }
 
 // vaga-lumes: pontinhos amarelo-esverdeados que vagam e piscam
@@ -498,6 +512,7 @@ function makeFireflies(n: number, time: { value: number }, center: { value: THRE
         float core = smoothstep(0.35, 0.0, d);
         float glow = pow(max(1.0 - d, 0.0), 2.0) * 0.6;
         gl_FragColor = vec4(vec3(0.85, 1.0, 0.35) * (core + glow) * vBlink, 1.0);
+        gl_FragColor.rgb = saida(gl_FragColor.rgb);
       }
     `,
     time,
@@ -535,6 +550,7 @@ function makeDust(n: number, time: { value: number }, center: { value: THREE.Vec
         float d = length(gl_PointCoord - 0.5) * 2.0;
         if (d > 1.0) discard;
         gl_FragColor = vec4(vec3(1.0, 0.97, 0.85), vAlpha * (1.0 - d));
+        gl_FragColor.rgb = saida(gl_FragColor.rgb);
       }
     `,
     time,
@@ -586,6 +602,7 @@ function makeLeaves(n: number, time: { value: number }, center: { value: THREE.V
         if (leaf > 0.48) discard;
         float vein = smoothstep(0.03, 0.0, abs(q.x)) * 0.25;
         gl_FragColor = vec4(vColor * (1.0 - vein), vAlpha);
+        gl_FragColor.rgb = saida(gl_FragColor.rgb);
       }
     `,
     time,
