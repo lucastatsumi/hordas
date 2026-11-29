@@ -16,9 +16,13 @@ import {
   roomIndex,
   MERCHANT,
   MERCHANT_RANGE,
+  BLACKSMITH,
+  BLACKSMITH_RANGE,
   WORLD,
 } from "../../shared/src/protocol";
 import { Shop } from "./ui/shop";
+import { Forge } from "./ui/forge";
+import { createAnvil } from "./render/anvil";
 import type { Login } from "./ui/heroSelect";
 import { connect, onSnapshot, trackLatency, type LatencyMeter } from "./net";
 import { INTERP_DELAY_MS, Interp, Predictor } from "./interp";
@@ -158,6 +162,7 @@ export class Game {
     );
     this.minimap = new Minimap(container, (id) => (id === this.myId ? ME_COLOR : allyColor(id)));
     this.setupMerchant(container);
+    this.setupBlacksmith(container);
     // medidor de ping (net.ts mede, hud/ping.ts mostra embaixo do minimapa)
     this.latency = trackLatency(this.socket);
     this.ping = new PingDisplay(container, this.latency);
@@ -502,7 +507,19 @@ export class Game {
     if (this.shop.open && !nearShop) this.shop.hide(); // andou para longe ou caiu
     this.shop.update(meState ?? null);
     this.merchant.animate(t, dt, 0);
-    this.hud.prompt(nearShop && !this.shop.open ? "F · falar com o Mercador" : nearChest ? "F · abrir baú" : null);
+    const nearForge = this.nearBlacksmith();
+    if (this.forge.open && !nearForge) this.forge.hide();
+    this.forge.update(meState ?? null);
+    this.blacksmith.animate(t, dt, 0);
+    this.hud.prompt(
+      nearShop && !this.shop.open
+        ? "F · falar com o Mercador"
+        : nearForge && !this.forge.open
+          ? "F · falar com o Ferreiro"
+          : nearChest
+            ? "F · abrir baú"
+            : null,
+    );
     this.pos.render();
   }
 
@@ -548,6 +565,33 @@ export class Game {
       this.shop.show();
       this.socket.emit("shop", (stock) => this.shop.setStock(stock));
     });
+  }
+
+  // ---------- ferreiro ----------
+
+  private forge!: Forge;
+  private blacksmith!: PlayerModel;
+
+  private setupBlacksmith(container: HTMLElement) {
+    this.blacksmith = createPlayerModel(0xff7043, "⚒️ Ferreiro", false, "barbaro");
+    this.blacksmith.root.position.set(BLACKSMITH.x * S, 0, BLACKSMITH.y * S);
+    this.blacksmith.root.rotation.y = Math.atan2(WORLD.width / 2 - BLACKSMITH.x, WORLD.height / 2 - BLACKSMITH.y);
+    this.blacksmith.setHp(1);
+    this.blacksmith.setAlive(true);
+    this.scene.add(this.blacksmith.root, createAnvil((BLACKSMITH.x + 30) * S, (BLACKSMITH.y + 18) * S));
+
+    this.forge = new Forge(container, (id) => this.socket.emit("upgrade", id));
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape") this.forge.hide();
+      if (e.code !== "KeyF" || e.repeat) return;
+      if (this.forge.open) return this.forge.hide();
+      if (this.nearBlacksmith()) this.forge.show();
+    });
+  }
+
+  private nearBlacksmith() {
+    const me = this.snapshot?.players.find((p) => p.id === this.myId);
+    return !!me?.alive && Math.hypot(me.x - BLACKSMITH.x, me.y - BLACKSMITH.y) <= BLACKSMITH_RANGE;
   }
 
   private nearMerchant() {

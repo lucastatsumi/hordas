@@ -6,6 +6,7 @@ import {
   BAG_SIZE,
   equipLock,
   heroClass,
+  itemTitle,
   MARKET_MAX_LISTINGS,
   MARKET_MAX_PRICE,
   RARITY_INFO,
@@ -17,7 +18,7 @@ import {
   type MarketListing,
   type PlayerState,
 } from "../../../shared/src/protocol";
-import { esc, iconHtml, passiveHtml } from "./hud";
+import { esc, iconHtml, materialText, passiveHtml } from "./hud";
 
 type Tab = "buy" | "sell" | "market" | "list";
 const MARKET_REFRESH_MS = 3000; // os anúncios dos outros aparecem sozinhos
@@ -175,7 +176,7 @@ export class Shop {
     const r = RARITY_INFO[it.rarity];
     const reason = this.me ? equipLock(this.me.hero, this.me.level, it) : null;
     const lock = reason ? ` · 🔒 ${reason}` : "";
-    return `<div class="shop-row" style="--c:${r.css}"><span class="ico">${iconHtml(it)}</span><span class="info"><b>${esc(it.name)}</b><small>${r.label} · Nível ${it.level ?? 1} · ${formatBonuses(it.bonuses)}${lock}${extra}</small>${passiveHtml(it)}</span>${button}</div>`;
+    return `<div class="shop-row" style="--c:${r.css}"><span class="ico">${iconHtml(it)}</span><span class="info"><b>${esc(itemTitle(it))}</b><small>${r.label} · ${esc(materialText(it))}</small><small>${formatBonuses(it.bonuses)}${lock}${extra}</small>${passiveHtml(it)}</span>${button}</div>`;
   }
 
   private rows(me: PlayerState): string[] {

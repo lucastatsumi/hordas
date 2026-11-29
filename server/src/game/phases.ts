@@ -9,18 +9,22 @@ import { spawnPosition } from "./players";
 import { makeStock } from "./shop";
 import type { World } from "./types";
 
-// quanto cada fase soma em relação à fase 1 (0.3 = +30% por fase)
-const HP_PER_PHASE = 0.3;
-const DAMAGE_PER_PHASE = 0.15;
-const GOLD_PER_PHASE = 0.25;
 export const NEXT_ROOM_DELAY = 20; // s depois do chefe, para pegar o loot
 
-export function phaseMultipliers(phase: number) {
-  const steps = phase - 1;
+// ---------- dificuldade: para balancear, mude só aqui ----------
+export function phaseDifficulty(phase: number) {
+  const steps = phase - 1; // quantas fases já passaram
   return {
-    hp: 1 + HP_PER_PHASE * steps,
-    damage: 1 + DAMAGE_PER_PHASE * steps,
-    gold: 1 + GOLD_PER_PHASE * steps,
+    hp: 1.2 + 0.45 * steps, // vida dos monstros
+    damage: 1.15 + 0.22 * steps,
+    gold: 1 + 0.25 * steps,
+    speed: Math.min(1.35, 1.05 + 0.04 * steps),
+    cooldown: Math.max(0.6, 1 - 0.06 * steps), // multiplica o intervalo entre ataques (menor = ataca mais)
+    windup: Math.max(0.7, 1 - 0.04 * steps), // multiplica o tempo de aviso antes do golpe
+    extraMobs: Math.min(2, Math.floor(steps / 2)), // monstros a mais por acampamento
+    eliteChance: Math.min(0.4, 0.07 * steps), // chance a mais de o acampamento ter líder elite
+    harderTypes: Math.min(0.6, 0.12 * steps), // chance de um monstro vir da zona mais perigosa
+    cunning: Math.min(1, 0.35 + 0.13 * steps), // mira adiantada e desvio de projéteis (0 a 1)
   };
 }
 

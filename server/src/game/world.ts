@@ -2,12 +2,13 @@
 import { ULT_MAX, type PlayerState, type Snapshot } from "../../../shared/src/protocol";
 import { orbPositions } from "./spells";
 import { buildRoom, mobsLeft } from "./phases";
+import { loadRoom, type SavedMap } from "./savedMap";
 import type { Player, World } from "./types";
 
 // segundos até o 1º chefão. Para testar rápido: PRIMEIRO_CHEFE=10 npm run dev
 export const FIRST_BOSS_AT = Number(process.env.PRIMEIRO_CHEFE ?? 90);
 
-export function createWorld(): World {
+export function createWorld(saved?: SavedMap): World {
   let id = 1;
   const world: World = {
     players: new Map(),
@@ -32,7 +33,12 @@ export function createWorld(): World {
     nextId: () => id++,
   };
   // a sala já nasce com acampamentos de monstros e baús (o chefe só aparece com tudo limpo: phases.ts)
-  buildRoom(world);
+  if (saved) {
+    world.phase = saved.phase;
+    loadRoom(world, saved);
+  } else {
+    buildRoom(world);
+  }
   return world;
 }
 

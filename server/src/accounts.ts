@@ -1,12 +1,14 @@
 // Dono: A — Herculano (servidor)
-// Contas salvas em disco: nome + senha, ouro, mochila, o progresso de cada herói (nível, magias, equipamento)
-// e os anúncios do mercado online.
+// Contas salvas em disco: nome + senha, ouro, mochila, o progresso de cada herói (nível, magias, equipamento),
+// os anúncios do mercado online e a progressão do mapa.
 // O arquivo fica FORA da pasta do jogo (o deploy apaga arquivos extras com `rsync --delete`):
 // por padrão em ~/hordas-data/dados.json, ou na pasta da variável HORDAS_DATA_DIR.
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { completeMythic } from "./game/mythics";
+import type { SavedMap } from "./game/savedMap";
 import { PASSWORD_MAX, PASSWORD_MIN, type EquipSlot, type HeroId, type ItemState, type SpellId } from "../../shared/src/protocol";
 
 type Equipment = Partial<Record<EquipSlot, ItemState>>;
@@ -48,6 +50,7 @@ export class Store {
   accounts = new Map<string, Account>();
   listings: Listing[] = [];
   nextListingId = 1;
+  map: SavedMap | undefined; // progressão do mapa (savedMap.ts)
   ok = true; // false = a última gravação falhou (aparece em /stats)
   private file: string;
   private saved = ""; // último conteúdo gravado: não reescreve o disco à toa
@@ -68,10 +71,16 @@ export class Store {
     if (!existsSync(this.file)) return;
     const text = readFileSync(this.file, "utf8");
     try {
-      const data = JSON.parse(text) as { accounts: [string, Account][]; listings: Listing[]; nextListingId: number };
+      const data = JSON.parse(text) as { accounts: [string, Account][]; listings: Listing[]; nextListingId: number; map?: SavedMap };
       this.accounts = new Map(data.accounts);
       this.listings = data.listings;
       this.nextListingId = data.nextListingId;
+      this.map = data.map;
+      for (const item of this.listings.map((l) => l.item)) completeMythic(item);
+      for (const account of this.accounts.values()) {
+        account.bag.forEach(completeMythic);
+        for (const hero of Object.values(account.heroes)) Object.values(hero.equipment).forEach(completeMythic);
+      }
       this.saved = text;
     } catch (err) {
       // arquivo estragado: guarda uma cópia para recuperar à mão, em vez de gravar por cima
@@ -83,7 +92,7 @@ export class Store {
 
   // grava num arquivo temporário e troca de uma vez: se o servidor cair no meio, o antigo continua inteiro
   save() {
-    const text = JSON.stringify({ accounts: [...this.accounts], listings: this.listings, nextListingId: this.nextListingId });
+    const text = JSON.stringify({ accounts: [...this.accounts], listings: this.listings, nextListingId: this.nextListingId, map: this.map });
     if (text === this.saved) return;
     try {
       writeFileSync(`${this.file}.novo`, text, { mode: 0o600 });

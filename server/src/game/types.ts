@@ -40,6 +40,10 @@ export interface Player {
   ultAim?: { x: number; y: number }; // centro das supers lançadas à distância
   ultKind?: string; // super em andamento: modelo da arma (ou a classe, sem arma)
   shots?: number; // flechadas básicas dadas (passiva Quarta Flecha)
+  sinceHit?: number; // s sem tomar dano (passiva Fôlego do Titã)
+  wardCd?: number; // recarga do Escudo Astral
+  vx?: number; // velocidade atual em px/s (os monstros miram adiantado)
+  vy?: number;
   ultHeld: boolean;
   hp: number;
   level: number;
@@ -59,6 +63,11 @@ export interface Player {
 
 export interface Enemy {
   poison?: { time: number; next: number; damage: number }; // passiva Presa Venenosa
+  lastHp?: number; // para notar que apanhou (acorda e chama o acampamento)
+  dodgeT?: number; // s restantes desviando de um projétil
+  dodgeCd?: number;
+  dodgeX?: number; // direção do desvio
+  dodgeY?: number;
   id: number;
   type: string;
   x: number;
@@ -147,6 +156,7 @@ export interface Drop {
   x: number;
   y: number;
   item?: ItemState;
+  owner?: string; // item guardado para esse jogador
 }
 
 export interface World {

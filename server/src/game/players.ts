@@ -26,6 +26,10 @@ const DASH_COOLDOWN = 2.2; // reduzido pela Recarga
 
 const ULT_PASSIVE_PER_SECOND = 0.8;
 const RESPAWN_TIME = 6; // RPG: quem cai renasce no acampamento (não perde nada)
+// passivas das armaduras míticas
+const DODGE_CHANCE = 0.25;
+const WARD_COOLDOWN = 12;
+const TITAN = { wait: 4, perSecond: 0.03 };
 
 export function spawnPosition() {
   const x = WORLD.width / 2;
@@ -99,6 +103,17 @@ export function canBeHit(p: Player) {
 // dano já reduzido pela armadura
 export function damagePlayer(p: Player, amount: number) {
   if (!canBeHit(p)) return;
+  // míticos que evitam o golpe: um instante de invulnerabilidade para o mesmo golpe não sortear de novo
+  if (hasPassive(p, "esquiva") && Math.random() < DODGE_CHANCE) {
+    p.invulnT = 0.25;
+    return;
+  }
+  if ((p.wardCd ?? 0) <= 0 && hasPassive(p, "escudo")) {
+    p.wardCd = WARD_COOLDOWN;
+    p.invulnT = 0.5;
+    return;
+  }
+  p.sinceHit = 0;
   const reduction = p.stats.armor / (p.stats.armor + 50);
   // Último Bastião (mítico): quase caindo, toma metade do dano
   const bastion = p.hp < p.stats.maxHp * 0.35 && hasPassive(p, "bastiao") ? 0.5 : 1;
@@ -158,18 +173,22 @@ export function updatePlayers(world: World, dt: number) {
     p.dashCd -= dt;
     if (p.input.dash && !p.dashHeld && p.dashCd <= 0 && p.dashT <= 0) {
       startDash(p, p.dirX, p.dirY, DASH_TIME, 0);
-      p.dashCdMax = (DASH_COOLDOWN * 100) / (100 + p.stats.haste);
+      p.dashCdMax = (DASH_COOLDOWN * 100) / (100 + p.stats.haste) / (hasPassive(p, "vento") ? 2 : 1);
       p.dashCd = p.dashCdMax;
       world.fx.push({ kind: "dash", x: Math.round(p.x), y: Math.round(p.y) });
     }
     p.dashHeld = p.input.dash;
 
+    const fromX = p.x;
+    const fromY = p.y;
     if (p.dashT > 0) {
       p.dashT -= dt;
       movePlayer(p, p.dashDirX * DASH_SPEED * dt, p.dashDirY * DASH_SPEED * dt);
     } else {
       movePlayer(p, dx * p.stats.moveSpeed * dt, dy * p.stats.moveSpeed * dt);
     }
+    p.vx = dt > 0 ? (p.x - fromX) / dt : 0;
+    p.vy = dt > 0 ? (p.y - fromY) / dt : 0;
 
     // pulo (Espaço) — dispara quando aperta, não segurando
     p.jumpCd -= dt;
@@ -184,7 +203,10 @@ export function updatePlayers(world: World, dt: number) {
     }
 
     // regeneração e carga passiva da super magia
-    p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.regen * dt);
+    p.wardCd = (p.wardCd ?? 0) - dt;
+    p.sinceHit = (p.sinceHit ?? 0) + dt;
+    const titan = p.sinceHit >= TITAN.wait && hasPassive(p, "titan") ? p.stats.maxHp * TITAN.perSecond : 0;
+    p.hp = Math.min(p.stats.maxHp, p.hp + (p.stats.regen + titan) * dt);
     addUltCharge(p, ULT_PASSIVE_PER_SECOND * dt);
   }
 }

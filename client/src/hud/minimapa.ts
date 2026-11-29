@@ -4,7 +4,7 @@
 // O mapa fica sempre com o NORTE PARA CIMA (a câmera gira livre na 3ª pessoa; um mapa girando confundiria).
 // A seta é para onde você anda e o leque claro é para onde a câmera olha.
 import "./minimapa.css";
-import { WORLD, roomIndex, type ChestState, type EnemyState, type PlayerState, type Snapshot } from "../../../shared/src/protocol";
+import { WORLD, bossIndex,type ChestState, type EnemyState, type PlayerState, type Snapshot } from "../../../shared/src/protocol";
 import { mapFeatures, mapFeaturesVersion } from "./mapFeatures";
 
 // ---------- coisas fixas do mapa (o snapshot não traz; mesmas regras do servidor) ----------
@@ -627,7 +627,7 @@ export class Minimap {
       drawCamp(ctx, toX(camp.x), toY(camp.y), 5.5 * u, camp.alive === 0, camp.elite);
     }
     // só o covil do chefe desta fase (LAIRS está na mesma ordem dos chefes do servidor)
-    const l = LAIRS[roomIndex(s?.phase ?? 1)];
+    const l = LAIRS[bossIndex(s?.phase ?? 1)];
     if (inView(l.x, l.y)) {
       // chefe em casa? (ele aparece no snapshot como monstro boss perto do covil)
       const alive = !!s && s.enemies.some((e) => e.boss && Math.hypot(e.x - l.x, e.y - l.y) < 700);

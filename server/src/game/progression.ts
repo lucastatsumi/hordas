@@ -1,11 +1,11 @@
 // Dono: Amigo B (gameplay: XP, níveis, drops)
-import { CLASS_SPELLS, MAX_SPELL_LEVEL, RARITY_INFO, formatBonuses, heroClass, spellInfo, type Rarity } from "../../../shared/src/protocol";
+import { CLASS_SPELLS, MAX_SPELL_LEVEL, RARITY_INFO, formatBonuses, heroClass, spellInfo, type ItemState, type Rarity } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
-import { pickupItem, rollItem } from "./items";
+import { canCarry, pickupItem, rollItem } from "./items";
 import { makeMythic } from "./mythics";
 import { spawnEnemy } from "./enemies";
 import { addUltCharge } from "./players";
-import { completePhase, phaseMultipliers } from "./phases";
+import { completePhase, phaseDifficulty } from "./phases";
 import type { Enemy, Player, World } from "./types";
 
 const ULT_PER_KILL = 1.3;
@@ -16,7 +16,8 @@ const ITEM_DROP_CHANCE = 0.035;
 const POTION_DROP_CHANCE = 0.03;
 const POTION_HEAL = 30;
 const MAX_DROPS = 80;
-const MYTHIC_CHANCE = 0.25; // por chefe derrotado
+const MYTHIC_CHANCE = 0.25; // por jogador, a cada chefe derrotado
+const BOSS_LOOT: Rarity[] = ["lendario", "epico", "epico"]; // o que cada um ganha do chefe
 
 // ouro por monstro: cada tipo vale o seu `xpValue` (ENEMY_TYPES em enemies.ts), então os mais fortes pagam mais.
 // Elite já vem com xpValue x4; os multiplicadores abaixo são por cima disso
@@ -27,7 +28,7 @@ const GOLD_RANGE = 700; // px: só ganha quem está perto da luta (parado no aca
 // cada jogador vivo e perto recebe o valor inteiro (é coop: não precisa disputar)
 function rewardGold(world: World, e: Enemy) {
   const mult = e.boss ? GOLD_BOSS_MULT : e.elite ? GOLD_ELITE_MULT : 1;
-  const amount = Math.round(e.xpValue * mult * phaseMultipliers(world.phase).gold);
+  const amount = Math.round(e.xpValue * mult * phaseDifficulty(world.phase).gold);
   for (const p of alivePlayers(world)) {
     if (Math.hypot(p.x - e.x, p.y - e.y) > GOLD_RANGE) continue;
     p.gold += amount;
@@ -46,25 +47,51 @@ export function dropItem(world: World, x: number, y: number, minRarity: Rarity =
   world.drops.push({ id: world.nextId(), kind: "item", x, y, item: rollItem(world, minRarity, level) });
 }
 
+// item sorteado que a classe do jogador usa (ou serve para todos), com material do nível dele
+function rollForClass(world: World, p: Player, minRarity: Rarity) {
+  const cls = heroClass(p.hero);
+  let item = rollItem(world, minRarity, p.level);
+  for (let i = 0; i < 100 && item.cls && item.cls !== cls; i++) item = rollItem(world, minRarity, p.level);
+  return item;
+}
+
+function announcePickup(world: World, p: Player, item: ItemState, prefix = "") {
+  const where = pickupItem(p, item) === "equipado" ? "equipado" : "na mochila [I]";
+  world.notices.push({
+    playerId: p.id,
+    rarity: item.rarity,
+    text: `${prefix}${RARITY_INFO[item.rarity].label}: ${item.name} (${formatBonuses(item.bonuses)}) — ${where}`,
+  });
+}
+
+// a parte de um jogador: vai direto para ele; com a mochila cheia, fica no chão guardado só para ele
+function giveLoot(world: World, p: Player, item: ItemState, from: "chefe" | "elite") {
+  if (canCarry(p, item)) {
+    announcePickup(world, p, item, from === "chefe" ? "🎁 Sua parte do chefe — " : "🎁 ");
+    return;
+  }
+  world.drops.push({ id: world.nextId(), kind: "item", x: spread(p.x, 60), y: spread(p.y, 60), item, owner: p.id });
+  world.notices.push({ playerId: p.id, rarity: item.rarity, text: `🎒 Mochila cheia! ${item.name} ficou no chão: libere espaço e pegue.` });
+}
+
 export function onEnemyKilled(world: World, e: Enemy) {
   // todos os jogadores carregam a super magia (é coop!)
   for (const p of world.players.values()) if (p.alive) addUltCharge(p, e.boss ? 60 : e.elite ? 6 : ULT_PER_KILL);
   rewardGold(world, e);
-  // materiais dos itens: pelo maior nível de quem está na luta
-  const near = alivePlayers(world).filter((p) => Math.hypot(p.x - e.x, p.y - e.y) <= GOLD_RANGE);
-  const level = Math.max(1, ...near.map((p) => p.level));
+  // quem estava na luta (vale para quem caiu durante ela)
+  const fighters = [...world.players.values()].filter((p) => Math.hypot(p.x - e.x, p.y - e.y) <= GOLD_RANGE);
+  const level = Math.max(1, ...fighters.map((p) => p.level));
 
   if (e.boss) {
     for (let i = 0; i < 12; i++) dropGem(world, spread(e.x, 160), spread(e.y, 160), 6);
-    dropItem(world, spread(e.x, 80), spread(e.y, 80), "lendario", level);
-    dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico", level);
-    dropItem(world, spread(e.x, 80), spread(e.y, 80), "epico", level);
-    // mítico: chance de cair um, da classe de alguém que ajudou a matar
-    if (near.length && Math.random() < MYTHIC_CHANCE) {
-      const lucky = near[Math.floor(Math.random() * near.length)];
-      const item = makeMythic(heroClass(lucky.hero));
-      world.drops.push({ id: world.nextId(), kind: "item", x: spread(e.x, 60), y: spread(e.y, 60), item });
-      world.notices.push({ playerId: "*", rarity: "mitico", text: `🌟 O chefe deixou cair um item MÍTICO: ${item.name}!` });
+    // loot compartilhado: cada um ganha a própria parte, com itens que a classe dele usa
+    for (const p of fighters) {
+      for (const rarity of BOSS_LOOT) giveLoot(world, p, rollForClass(world, p, rarity), "chefe");
+      if (Math.random() < MYTHIC_CHANCE) {
+        const item = makeMythic(heroClass(p.hero));
+        giveLoot(world, p, item, "chefe");
+        world.notices.push({ playerId: "*", rarity: "mitico", text: `🌟 ${p.name} ganhou um item MÍTICO: ${item.name}!` });
+      }
     }
     world.drops.push({ id: world.nextId(), kind: "pocao", x: spread(e.x, 80), y: spread(e.y, 80) });
     completePhase(world); // começa a contagem para a próxima sala
@@ -76,14 +103,15 @@ export function onEnemyKilled(world: World, e: Enemy) {
     spawnEnemy(world, "gosma", e.x - 15, e.y);
     spawnEnemy(world, "gosma", e.x + 15, e.y);
   }
+  // líder elite também divide: um item para cada um que estava na luta
+  if (e.elite) {
+    for (const p of fighters) giveLoot(world, p, rollForClass(world, p, "raro"), "elite");
+    return;
+  }
   if (world.drops.length >= MAX_DROPS) return;
 
   const ox = spread(e.x, 20);
   const oy = spread(e.y, 20);
-  if (e.elite) {
-    dropItem(world, ox, oy, "raro", level);
-    return;
-  }
   const roll = Math.random();
   if (roll < POTION_DROP_CHANCE) {
     world.drops.push({ id: world.nextId(), kind: "pocao", x: ox, y: oy });
@@ -96,9 +124,10 @@ export function onEnemyKilled(world: World, e: Enemy) {
 export function updatePickups(world: World, dt: number) {
   const alive = alivePlayers(world);
 
-  const pull = <T extends { x: number; y: number }>(list: T[], onPick: (p: Player, it: T) => void) =>
+  const pull = <T extends { x: number; y: number }>(list: T[], onPick: (p: Player, it: T) => void, can?: (p: Player, it: T) => boolean) =>
     list.filter((it) => {
       for (const p of alive) {
+        if (can && !can(p, it)) continue;
         const dist = Math.hypot(p.x - it.x, p.y - it.y);
         if (dist < PICKUP_RANGE) {
           onPick(p, it);
@@ -119,15 +148,12 @@ export function updatePickups(world: World, dt: number) {
       p.hp = Math.min(p.stats.maxHp, p.hp + POTION_HEAL);
       world.notices.push({ playerId: p.id, text: `🧪 Poção de vida +${POTION_HEAL}` });
     } else if (d.item) {
-      const result = pickupItem(p, d.item);
-      const label = RARITY_INFO[d.item.rarity].label;
-      const where = result === "equipado" ? "equipado" : result === "mochila" ? "na mochila [I]" : "mochila cheia, item perdido!";
-      world.notices.push({
-        playerId: p.id,
-        rarity: d.item.rarity,
-        text: `${label}: ${d.item.name} (${formatBonuses(d.item.bonuses)}) — ${where}`,
-      });
+      announcePickup(world, p, d.item);
     }
+  }, (p, d) => {
+    // item guardado para alguém: só ele pega (enquanto estiver na sala). Com a mochila cheia, o item espera no chão
+    if (d.owner && d.owner !== p.id && world.players.has(d.owner)) return false;
+    return !d.item || canCarry(p, d.item);
   });
 }
 

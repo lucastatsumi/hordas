@@ -523,6 +523,29 @@
   grid-template-columns: repeat(10, 1fr);
   gap: 5px;
 }
+.inv-cell {
+  position: relative;
+}
+.inv-cell .lv,
+.inv-cell .up {
+  position: absolute;
+  font-family: system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+  pointer-events: none;
+}
+.inv-cell .lv {
+  left: 2px;
+  bottom: 1px;
+}
+.inv-cell .up {
+  right: 2px;
+  top: 1px;
+  color: #5be37a;
+}
 .inv-cell.locked {
   opacity: 0.4;
 }

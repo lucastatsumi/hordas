@@ -15,6 +15,7 @@ import {
   RARITY_INFO,
   spellInfo,
   equipLock,
+  itemTitle,
   PASSIVES,
   STAT_INFO,
   ultInfo,
@@ -61,6 +62,9 @@ export const passiveHtml = (it: ItemState) => {
   const r = ult ? `<small class="weapon-ult">${ult.icon} R: ${ult.name}</small>` : "";
   return r + (it.passive ? `<small class="passive">✨ ${PASSIVES[it.passive].name}: ${PASSIVES[it.passive].desc}</small>` : "");
 };
+
+// material e nível, em uma linha
+export const materialText = (it: ItemState) => `Material: ${it.material ?? "—"} · Nível ${it.level ?? 1}`;
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -131,7 +135,7 @@ export class Hud {
       <div class="prompt"></div>
       <div class="toast"></div>
       <div class="vignette"></div>
-      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · F abrir baú / mercador · I inventário · V câmera · rodinha apertada + arrastar = girar</div>
+      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · F baú / mercador / ferreiro · I inventário · V câmera · rodinha apertada + arrastar = girar</div>
     `;
     parent.appendChild(this.el);
     setTimeout(() => this.q(".hint")?.remove(), 10000);
@@ -221,10 +225,10 @@ export class Hud {
     const where = slotOf(it).label.replace(" 1", "");
     const lock = this.me ? equipLock(this.me.hero, this.me.level, it) : null;
     const mine = this.me && it.cls && it.cls === heroClass(this.me.hero);
-    const material = it.material ? `<small>Material: ${esc(it.material)} · Nível ${it.level}</small>` : "";
+    const material = `<small>${esc(materialText(it))}</small>`;
     const cls = material + (lock ? `<small class="cls-lock">🔒 ${lock}</small>` : mine ? `<small class="cls-ok">⭐ Da sua classe: +25% nos bônus</small>` : "");
     const img = itemIcon(it.model);
-    return `<div class="item" style="--c:${r.css}">${img ? `<img class="item-img" src="${img}" alt="">` : ""}<b>${esc(it.name)}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small>${passiveHtml(it)}${cls}</div>`;
+    return `<div class="item" style="--c:${r.css}">${img ? `<img class="item-img" src="${img}" alt="">` : ""}<b>${esc(itemTitle(it))}</b><small>${r.label} · ${where} · ${formatBonuses(it.bonuses)}</small>${passiveHtml(it)}${cls}</div>`;
   }
 
   // compara o item da mochila com o que está no lugar dele
@@ -248,7 +252,7 @@ export class Hud {
       const info = SLOT_INFO[slot];
       const sel = cur && "slot" in cur && cur.slot === slot ? " sel" : "";
       const style = it ? ` style="--c:${RARITY_INFO[it.rarity].css}"` : "";
-      return `<button type="button" class="inv-slot${it ? " full" : ""}${sel}" data-slot="${slot}"${style} title="${info.label}"><span class="ico">${it ? iconHtml(it) : info.icon}</span><span class="lbl"><small>${info.label}</small>${it ? esc(it.name) : "—"}</span></button>`;
+      return `<button type="button" class="inv-slot${it ? " full" : ""}${sel}" data-slot="${slot}"${style} title="${info.label}"><span class="ico">${it ? iconHtml(it) : info.icon}</span><span class="lbl"><small>${info.label}${it ? ` · Nv ${it.level ?? 1} · ${esc(it.material ?? "")}` : ""}</small>${it ? esc(itemTitle(it)) : "—"}</span></button>`;
     }).join("");
 
     const bag = Array.from({ length: BAG_SIZE }, (_, i) => {
@@ -256,7 +260,7 @@ export class Hud {
       if (!it) return `<div class="inv-cell"></div>`;
       const sel = cur && "itemId" in cur && cur.itemId === it.id ? " sel" : "";
       const locked = canEquip(me.hero, me.level, it) ? "" : " locked";
-      return `<button type="button" class="inv-cell full${sel}${locked}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(it.name)}">${iconHtml(it)}</button>`;
+      return `<button type="button" class="inv-cell full${sel}${locked}" data-item="${it.id}" style="--c:${RARITY_INFO[it.rarity].css}" title="${esc(`${itemTitle(it)} · ${materialText(it)}`)}">${iconHtml(it)}<span class="lv">${it.level ?? 1}</span>${it.upgrade ? `<span class="up">+${it.upgrade}</span>` : ""}</button>`;
     }).join("");
 
     let detail = `<div class="empty">Clique num item para ver detalhes. Duplo clique equipa / desequipa.</div>`;

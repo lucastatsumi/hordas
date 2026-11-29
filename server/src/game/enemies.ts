@@ -5,10 +5,10 @@
 //
 // Para criar um monstro novo: adicione em ENEMY_TYPES (com o ataque) e em ZONE_MONSTERS; avise C — Fuzy
 // (o modelo 3D vem de client/src/render/gltfModels.ts pelo `type`).
-import { PLAYER_RADIUS, WORLD, roomIndex } from "../../../shared/src/protocol";
+import { PLAYER_RADIUS, WORLD, bossIndex } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
 import { damagePlayer } from "./players";
-import { phaseMultipliers } from "./phases";
+import { phaseDifficulty } from "./phases";
 import type { Camp, Enemy, Player, World } from "./types";
 
 // ---------- ataques ----------
@@ -87,6 +87,13 @@ const BOSS_LEASH = 900;
 const SAFE_RADIUS = 520; // área do acampamento dos jogadores (sem monstros)
 const CHARGE_SPEED = 620;
 const ROCK_RING_EVERY = 4.5;
+// esperteza
+const CALL_HELP = 330; // quem nota você chama os do mesmo acampamento até essa distância
+const TARGET_SLACK = 150; // entre jogadores quase tão perto quanto o primeiro, ataca o mais machucado
+const FLANK = { from: 90, radius: 75, spread: 0.65 }; // cercam por lados diferentes em vez de fazer fila
+const MAX_LEAD_SPEED = 320; // px/s: a mira adiantada não tenta prever dash
+const DODGE = { sight: 130, time: 0.22, cooldown: 2.5, speed: 2.4, chance: 0.55 };
+const ENRAGE = { below: 0.35, speed: 1.3, cooldown: 0.7 }; // elite e chefe quase caindo
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(ax - bx, ay - by);
@@ -117,7 +124,7 @@ export function spawnEnemy(
     radius *= 1.35;
     xpValue *= 4;
   }
-  const phase = phaseMultipliers(world.phase);
+  const phase = phaseDifficulty(world.phase);
   hp *= phase.hp;
   const e: Enemy = {
     id: world.nextId(),
@@ -126,7 +133,7 @@ export function spawnEnemy(
     y: clamp(y, 0, WORLD.height),
     hp,
     maxHp: hp,
-    speed: t.speed,
+    speed: t.speed * (opts.boss ? 1 : phase.speed),
     damage: t.attack.damage * (opts.elite ? 1.4 : 1) * phase.damage,
     xpValue,
     radius,
@@ -151,21 +158,22 @@ export function spawnEnemy(
   return e;
 }
 
-function fillCamp(world: World, camp: Camp) {
+// `elites` diz quem é líder elite (mapa salvo); sem ele, vale o líder do acampamento
+export function spawnCamp(world: World, camp: Camp, elites?: boolean[]) {
   camp.members.forEach((type, i) => {
     const a = (i / camp.members.length) * Math.PI * 2 + Math.random();
     const r = 30 + Math.random() * 50;
     spawnEnemy(world, type as EnemyType, camp.x + Math.cos(a) * r, camp.y + Math.sin(a) * r, {
       campId: camp.id,
       hpMult: ZONE_HP[camp.zone],
-      elite: camp.elite && i === 0, // o líder do acampamento
+      elite: elites ? elites[i] : camp.elite && i === 0,
     });
   });
 }
 
 // o chefe da sala (um por fase, em rodízio) nasce no covil dele. Devolve o nome
 export function spawnPhaseBoss(world: World) {
-  const b = BOSSES[roomIndex(world.phase)];
+  const b = BOSSES[bossIndex(world.phase)];
   const camp: Camp = { id: world.nextId(), x: b.x, y: b.y, zone: 3, members: [], elite: false, boss: b.type };
   world.camps.push(camp);
   spawnEnemy(world, b.type, b.x, b.y, { boss: b.name, campId: camp.id });
@@ -185,15 +193,21 @@ export function createCamps(world: World) {
       if (dist(x, y, CX, CY) < SAFE_RADIUS + 120) continue; // monstros não podem nascer dentro do acampamento
       if (taken.some(([tx, ty]) => dist(x, y, tx, ty) < 300)) continue;
       taken.push([x, y]);
-      const pool = ZONE_MONSTERS[zone];
-      const main = pool[Math.floor(Math.random() * pool.length)];
-      const helper = pool[Math.floor(Math.random() * pool.length)];
+      // fases avançadas trazem monstros da zona seguinte e acampamentos maiores
+      const phase = phaseDifficulty(world.phase);
+      const pick = () => {
+        const pool = ZONE_MONSTERS[Math.random() < phase.harderTypes ? Math.min(3, zone + 1) : zone];
+        return pool[Math.floor(Math.random() * pool.length)];
+      };
+      const main = pick();
+      const helper = pick();
       const big = def(main).radius >= 20;
-      const count = big ? 1 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 3);
+      const count = big ? 1 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 3) + phase.extraMobs;
       const members: EnemyType[] = Array.from({ length: count }, (_, i) => (i === count - 1 && Math.random() < 0.5 ? helper : main));
-      const camp: Camp = { id: world.nextId(), x, y, zone, members, elite: Math.random() < 0.25 + zone * 0.1, boss: null };
+      const elite = Math.random() < 0.25 + zone * 0.1 + phase.eliteChance;
+      const camp: Camp = { id: world.nextId(), x, y, zone, members, elite, boss: null };
       world.camps.push(camp);
-      fillCamp(world, camp);
+      spawnCamp(world, camp);
       made++;
     }
   }
@@ -217,22 +231,36 @@ function shootAt(world: World, e: Enemy, tx: number, ty: number, kind: "esporo" 
   });
 }
 
+// onde o jogador deve estar daqui a `seconds`, conforme a esperteza da fase
+function predict(world: World, p: Player, seconds: number) {
+  const speed = Math.hypot(p.vx ?? 0, p.vy ?? 0);
+  const k = (speed > MAX_LEAD_SPEED ? MAX_LEAD_SPEED / speed : 1) * seconds * phaseDifficulty(world.phase).cunning;
+  return { x: p.x + (p.vx ?? 0) * k, y: p.y + (p.vy ?? 0) * k };
+}
+
+const enraged = (e: Enemy) => (e.elite || !!e.boss) && e.hp < e.maxHp * ENRAGE.below;
+const cooldownOf = (world: World, e: Enemy, base: number) =>
+  base * phaseDifficulty(world.phase).cooldown * (enraged(e) ? ENRAGE.cooldown : 1);
+
 // começa a preparar o ataque: para, avisa no chão (o cliente desenha e anima o monstro)
 function startWindup(world: World, e: Enemy, target: Player, a: Attack) {
-  const d = dist(target.x, target.y, e.x, e.y) || 1;
-  e.aimX = (target.x - e.x) / d;
-  e.aimY = (target.y - e.y) / d;
+  const windup = "windup" in a ? a.windup * phaseDifficulty(world.phase).windup : 0.3;
+  // mira onde você vai estar quando o golpe sair
+  const at = predict(world, target, windup);
+  const d = dist(at.x, at.y, e.x, e.y) || 1;
+  e.aimX = (at.x - e.x) / d;
+  e.aimY = (at.y - e.y) / d;
   e.state = "windup";
-  e.stateT = "windup" in a ? a.windup : 0.3;
+  e.stateT = windup;
   e.hitDone = false;
   const base = { owner: undefined, enemyId: e.id };
   if (a.kind === "melee") {
     const r = a.range * 0.75 + 10;
     const cx = e.x + e.aimX * (e.radius + a.range * 0.5);
     const cy = e.y + e.aimY * (e.radius + a.range * 0.5);
-    world.fx.push({ kind: "aviso", x: Math.round(cx), y: Math.round(cy), radius: r, delay: a.windup, ...base });
+    world.fx.push({ kind: "aviso", x: Math.round(cx), y: Math.round(cy), radius: r, delay: windup, ...base });
   } else if (a.kind === "slam") {
-    world.fx.push({ kind: "aviso", x: Math.round(e.x), y: Math.round(e.y), radius: a.radius + e.radius * 0.5, delay: a.windup, ...base });
+    world.fx.push({ kind: "aviso", x: Math.round(e.x), y: Math.round(e.y), radius: a.radius + e.radius * 0.5, delay: windup, ...base });
   } else if (a.kind === "charge") {
     world.fx.push({
       kind: "linha",
@@ -241,7 +269,7 @@ function startWindup(world: World, e: Enemy, target: Player, a: Attack) {
       angle: Math.atan2(e.aimY, e.aimX),
       length: a.length,
       radius: e.radius + 8,
-      delay: a.windup,
+      delay: windup,
       ...base,
     });
   }
@@ -266,23 +294,99 @@ function resolveAttack(world: World, e: Enemy, alive: Player[], a: Attack) {
     e.state = "charge";
     e.stateT = a.length / CHARGE_SPEED;
   }
-  e.attackTimer = a.cooldown;
+  e.attackTimer = cooldownOf(world, e, a.cooldown);
 }
 
 function bossExtras(world: World, e: Enemy, dt: number) {
   e.slamTimer -= dt;
   if (e.slamTimer > 0) return;
-  e.slamTimer = ROCK_RING_EVERY;
+  e.slamTimer = cooldownOf(world, e, ROCK_RING_EVERY);
+  const steps = world.phase - 1;
   const summon = BOSSES.find((b) => b.type === e.type)?.summon;
   if (summon) {
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
+    const count = 4 + Math.min(3, Math.floor(steps / 2));
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
       spawnEnemy(world, summon, e.x + Math.cos(a) * (e.radius + 30), e.y + Math.sin(a) * (e.radius + 30), { campId: -1 });
     }
   } else {
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 + Math.random() * 0.3;
-      shootAt(world, e, e.x + Math.cos(a), e.y + Math.sin(a), "pedra", 270, 14 * phaseMultipliers(world.phase).damage);
+    const count = 10 + Math.min(10, steps * 2);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+      shootAt(world, e, e.x + Math.cos(a), e.y + Math.sin(a), "pedra", 270, 14 * phaseDifficulty(world.phase).damage);
+    }
+  }
+}
+
+// ---------- esperteza ----------
+
+// entra na perseguição e chama os companheiros de acampamento que estão por perto
+function alertCamp(world: World, e: Enemy) {
+  e.state = "chase";
+  if (e.campId < 0) return;
+  for (const other of world.enemies) {
+    if (other.campId !== e.campId || other.state !== "idle") continue;
+    if (dist(other.x, other.y, e.x, e.y) <= CALL_HELP) other.state = "chase";
+  }
+}
+
+// o mais perto; se outro estiver quase tão perto e mais machucado, vai nele
+function chooseTarget(e: Enemy, alive: Player[]) {
+  let nearest = Infinity;
+  for (const p of alive) nearest = Math.min(nearest, dist(p.x, p.y, e.x, e.y));
+  let target: Player | null = null;
+  let weakest = Infinity;
+  for (const p of alive) {
+    if (dist(p.x, p.y, e.x, e.y) > nearest + TARGET_SLACK) continue;
+    const health = p.hp / p.stats.maxHp;
+    if (health < weakest) {
+      weakest = health;
+      target = p;
+    }
+  }
+  return target;
+}
+
+// vê um projétil vindo e dá um passo para o lado (nem sempre: depende da fase)
+function tryDodge(world: World, e: Enemy) {
+  for (const pr of world.projectiles) {
+    const rx = e.x - pr.x;
+    const ry = e.y - pr.y;
+    const d = Math.hypot(rx, ry);
+    if (d > DODGE.sight || d < 1) continue;
+    const speed = Math.hypot(pr.vx, pr.vy) || 1;
+    if ((rx * pr.vx + ry * pr.vy) / (d * speed) < 0.9) continue; // não está vindo na minha direção
+    // viu: decide uma vez (desviando ou não, só pensa nisso de novo depois da recarga)
+    e.dodgeCd = DODGE.cooldown;
+    if (Math.random() >= DODGE.chance * phaseDifficulty(world.phase).cunning) return;
+    const side = rx * pr.vy - ry * pr.vx > 0 ? -1 : 1; // sai para o lado em que já está
+    e.dodgeT = DODGE.time;
+    e.dodgeX = (-pr.vy / speed) * side;
+    e.dodgeY = (pr.vx / speed) * side;
+    return;
+  }
+}
+
+// quem persegue não fica um em cima do outro
+function separate(enemies: Enemy[]) {
+  const moving = enemies.filter((e) => e.state === "chase" && !e.boss);
+  for (let i = 0; i < moving.length; i++) {
+    const a = moving[i];
+    for (let j = i + 1; j < moving.length; j++) {
+      const b = moving[j];
+      const min = (a.radius + b.radius) * 0.85;
+      const dx = b.x - a.x;
+      if (dx >= min || dx <= -min) continue;
+      const dy = b.y - a.y;
+      const d = Math.hypot(dx, dy);
+      if (d >= min) continue;
+      const ux = d > 0.01 ? dx / d : 1;
+      const uy = d > 0.01 ? dy / d : 0;
+      const half = (min - d) / 2;
+      a.x = clamp(a.x - ux * half, 0, WORLD.width);
+      a.y = clamp(a.y - uy * half, 0, WORLD.height);
+      b.x = clamp(b.x + ux * half, 0, WORLD.width);
+      b.y = clamp(b.y + uy * half, 0, WORLD.height);
     }
   }
 }
@@ -305,18 +409,13 @@ export function updateEnemies(world: World, dt: number) {
     e.stateT -= dt;
     const a = def(e.type).attack;
     const slow = e.slowTimer > 0 ? 0.45 : 1;
-    const speed = e.speed * slow;
+    const speed = e.speed * slow * (enraged(e) ? ENRAGE.speed : 1);
+    const hurt = e.hp < (e.lastHp ?? e.maxHp) - 0.001; // apanhou desde o último tick
+    e.lastHp = e.hp;
+    e.dodgeCd = (e.dodgeCd ?? 0) - dt;
 
-    // alvo: o jogador vivo mais perto
-    let target: Player | null = null;
-    let best = Infinity;
-    for (const p of alive) {
-      const d = dist(p.x, p.y, e.x, e.y);
-      if (d < best) {
-        best = d;
-        target = p;
-      }
-    }
+    const target = chooseTarget(e, alive);
+    const best = target ? dist(target.x, target.y, e.x, e.y) : Infinity;
     const aggro = e.boss ? BOSS_AGGRO : AGGRO;
     const leash = e.boss ? BOSS_LEASH : LEASH;
     const fromHome = dist(e.x, e.y, e.homeX, e.homeY);
@@ -324,8 +423,9 @@ export function updateEnemies(world: World, dt: number) {
 
     switch (e.state) {
       case "idle": {
-        if (target && best < aggro) {
-          e.state = "chase";
+        // nota quem chega perto, ou quem ataca de longe
+        if (target && (best < aggro || (hurt && best < aggro * 2.2))) {
+          alertCamp(world, e);
           break;
         }
         // passeia devagar perto de casa
@@ -344,22 +444,41 @@ export function updateEnemies(world: World, dt: number) {
           break;
         }
         if (e.boss) bossExtras(world, e, dt);
+        else {
+          if (e.dodgeCd <= 0) tryDodge(world, e);
+          if ((e.dodgeT ?? 0) > 0) {
+            e.dodgeT! -= dt;
+            const step = speed * DODGE.speed * dt;
+            e.x = clamp(e.x + e.dodgeX! * step, 0, WORLD.width);
+            e.y = clamp(e.y + e.dodgeY! * step, 0, WORLD.height);
+            break;
+          }
+        }
         const reach = e.radius + PLAYER_RADIUS;
         if (a.kind === "shoot") {
-          // mantém distância e atira
+          // mantém distância, anda de lado enquanto recarrega e atira adiantado
           if (best < 200) moveTo(e, e.x - (target.x - e.x), e.y - (target.y - e.y), speed, dt);
           else if (best > 300) moveTo(e, target.x, target.y, speed, dt);
+          else {
+            const side = e.id % 2 ? 1 : -1;
+            moveTo(e, e.x - (target.y - e.y) * side, e.y + (target.x - e.x) * side, speed * 0.6, dt);
+          }
           if (e.attackTimer <= 0 && best < 460) {
-            shootAt(world, e, target.x, target.y, a.shot, a.speed, e.damage);
+            const at = predict(world, target, best / a.speed);
+            shootAt(world, e, at.x, at.y, a.shot, a.speed, e.damage);
             world.fx.push({ kind: "lancar", x: Math.round(e.x), y: Math.round(e.y), enemyId: e.id });
-            e.attackTimer = a.cooldown;
+            e.attackTimer = cooldownOf(world, e, a.cooldown);
           }
           break;
         }
         const range =
           a.kind === "melee" ? reach + a.range * 0.8 : a.kind === "slam" ? a.radius * 0.7 : a.kind === "charge" ? a.length * 0.8 : reach;
         if (best <= range && e.attackTimer <= 0) startWindup(world, e, target, a);
-        else if (best > reach) moveTo(e, target.x, target.y, speed, dt);
+        else if (best > reach + FLANK.from) {
+          // de longe, cada um vem por um lado para cercar
+          const angle = Math.atan2(e.y - target.y, e.x - target.x) + ((e.id % 5) - 2) * FLANK.spread;
+          moveTo(e, target.x + Math.cos(angle) * FLANK.radius, target.y + Math.sin(angle) * FLANK.radius, speed, dt);
+        } else if (best > reach) moveTo(e, target.x, target.y, speed, dt);
         break;
       }
 
@@ -395,6 +514,11 @@ export function updateEnemies(world: World, dt: number) {
           e.state = "chase";
           break;
         }
+        // atacado no caminho de volta, perto de casa: revida em vez de só apanhar
+        if (hurt && target && fromHome < leash * 0.7 && best < aggro * 2.2) {
+          alertCamp(world, e);
+          break;
+        }
         moveTo(e, e.homeX, e.homeY, speed * 1.4, dt);
         e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.25 * dt); // volta para casa se curando
         if (fromHome < 20) {
@@ -404,6 +528,7 @@ export function updateEnemies(world: World, dt: number) {
         break;
     }
   }
+  separate(world.enemies);
 }
 
 export function updateEnemyShots(world: World, dt: number) {

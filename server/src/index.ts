@@ -139,6 +139,7 @@ io.on("connection", (socket) => {
   socket.on("shop", (ack) => room.shop(socket.id, ack));
   socket.on("buy", (itemId, ack) => room.buy(socket.id, itemId, ack));
   socket.on("sell", (itemId) => room.sell(socket.id, itemId));
+  socket.on("upgrade", (itemId) => room.upgrade(socket.id, itemId));
   socket.on("market", (ack) => room.market(socket.id, ack));
   socket.on("marketList", (itemId, price, ack) => room.marketList(socket.id, itemId, price, ack));
   socket.on("marketBuy", (listingId, ack) => room.marketBuy(socket.id, listingId, ack));

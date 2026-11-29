@@ -27,6 +27,14 @@ const TEMAS: Tema[] = [
   { zenite: 0x7fa6cf, horizonte: 0xe8f1f8, sol: 0xdfeaff, solForca: 1.8, ceuLuz: 0xd6e6fa, chaoLuz: 0x7d91ad, neblina: [36, 100], base: [0.17, 0.22, 0.31], tom: [1.25, 1.35, 1.5], forca: 0.85 },
   // Terras Sombrias
   { zenite: 0x140a24, horizonte: 0x5a2436, sol: 0xff8a5c, solForca: 2.6, ceuLuz: 0xc4aee8, chaoLuz: 0x5a3438, neblina: [34, 95], base: [0.018, 0.01, 0.035], tom: [0.85, 0.62, 0.95], forca: 0.85 },
+  // Pântano
+  { zenite: 0x31504a, horizonte: 0x8fa878, sol: 0xdfeea0, solForca: 1.9, ceuLuz: 0xbdd6a8, chaoLuz: 0x35432a, neblina: [24, 72], base: [0.012, 0.03, 0.008], tom: [0.55, 0.85, 0.35], forca: 0.82 },
+  // Vulcão
+  { zenite: 0x2a0e0a, horizonte: 0xd9622b, sol: 0xff9a4a, solForca: 2.7, ceuLuz: 0xffb48a, chaoLuz: 0x4a1c10, neblina: [30, 90], base: [0.045, 0.006, 0.0], tom: [1.35, 0.45, 0.22], forca: 0.86 },
+  // Cavernas de Cristal
+  { zenite: 0x1b2a6b, horizonte: 0x7fe0ea, sol: 0xd8f6ff, solForca: 2.3, ceuLuz: 0xbff4ff, chaoLuz: 0x4a3a8a, neblina: [32, 92], base: [0.04, 0.09, 0.17], tom: [0.6, 1.25, 1.6], forca: 0.84 },
+  // Cemitério
+  { zenite: 0x0c1220, horizonte: 0x46566b, sol: 0xbfd2ff, solForca: 1.9, ceuLuz: 0xa9bbdc, chaoLuz: 0x242a33, neblina: [24, 74], base: [0.016, 0.022, 0.034], tom: [0.55, 0.65, 0.8], forca: 0.92 },
 ];
 
 /** Prepara o cenário já montado em `scene` (chame antes de entrar heróis e monstros) e devolve quem troca o tema. */

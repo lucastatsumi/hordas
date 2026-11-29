@@ -13,6 +13,8 @@ import { updateChests } from "./game/chests";
 import { discardItem, equipItem, restoreEquipment, unequipItem } from "./game/items";
 import { buyItem, refreshStock, sellItem } from "./game/shop";
 import { buyListing, cancelListing, listItem, marketView } from "./game/market";
+import { upgradeItem } from "./game/forge";
+import { captureMap } from "./game/savedMap";
 import type { Player, World } from "./game/types";
 import type { Store } from "./accounts";
 import { ClientView, TickPayload } from "./sync";
@@ -37,7 +39,7 @@ const SAVE_EVERY_MS = 10_000; // ouro e itens de quem está jogando vão para o 
 
 
 export class Room {
-  private world: World = createWorld();
+  private world: World;
   private lastTick = performance.now();
   private tickCount = 0;
   private views = new Map<string, ClientView>(); // o que cada cliente já recebeu (delta)
@@ -50,6 +52,7 @@ export class Room {
     private io: Server<ClientToServer, ServerToClient>,
     readonly store: Store,
   ) {
+    this.world = createWorld(store.map); // continua de onde o mapa parou
     this.schedule();
     setInterval(() => this.save(), SAVE_EVERY_MS);
     setInterval(() => this.rollStats(), 30_000);
@@ -107,6 +110,7 @@ export class Room {
 
   // copia quem está jogando para as contas e grava tudo junto (ouro, itens e anúncios sempre combinando)
   save() {
+    if (this.world.players.size > 0) this.store.map = captureMap(this.world); // sala vazia não muda
     for (const p of this.world.players.values()) {
       const account = p.account ? this.store.accounts.get(p.account) : undefined;
       if (!account) continue;
@@ -121,7 +125,7 @@ export class Room {
     this.save();
     this.world.players.delete(id);
     this.views.delete(id);
-    if (this.world.players.size === 0) this.world = createWorld();
+    if (this.world.players.size === 0) this.world = createWorld(this.store.map);
   }
 
   setInput(id: string, input: InputState) {
@@ -190,6 +194,15 @@ export class Room {
     const p = this.world.players.get(id);
     if (!p || typeof itemId !== "number") return;
     this.world.notices.push({ playerId: id, text: sellItem(p, itemId) });
+    this.save();
+  }
+
+  // ---------- ferreiro ----------
+
+  upgrade(id: string, itemId: unknown) {
+    const p = this.world.players.get(id);
+    if (!p || typeof itemId !== "number") return;
+    this.world.notices.push({ playerId: id, text: upgradeItem(p, itemId) });
     this.save();
   }
 

@@ -142,10 +142,11 @@ export function rollItem(_world: World, minRarity: Rarity = "comum", level = 1):
 // item da classe do herói vale +25% (o herói não muda durante a partida, então tirar = colocar ao contrário)
 export const classBonus = (p: Player, item: ItemState) => (item.cls && item.cls === heroClass(p.hero) ? 1.25 : 1);
 
-function applyBonuses(p: Player, item: ItemState, sign: 1 | -1) {
+export function applyBonuses(p: Player, item: ItemState, sign: 1 | -1) {
   const mult = classBonus(p, item);
   for (const [k, v] of Object.entries(item.bonuses) as [StatKey, number][]) {
-    p.stats[k] = round1(p.stats[k] + v * mult * sign);
+    // arredonda o bônus antes de somar: pôr e tirar tem de se anular (senão os atributos cresceriam a cada troca)
+    p.stats[k] = round1(p.stats[k] + round1(v * mult) * sign);
   }
   p.hp = Math.min(p.hp, p.stats.maxHp);
 }
@@ -170,6 +171,10 @@ function defaultSlot(p: Player, item: ItemState): EquipSlot {
   if (!p.equipment.anel2) return "anel2";
   return "anel1";
 }
+
+// há onde guardar o item? (lugar vazio no corpo que ele possa usar, ou espaço na mochila)
+export const canCarry = (p: Player, item: ItemState) =>
+  p.bag.length < BAG_SIZE || (!p.equipment[defaultSlot(p, item)] && canEquip(p.hero, p.level, item));
 
 export type PickupResult = "equipado" | "mochila" | "cheia";
 

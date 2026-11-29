@@ -160,6 +160,16 @@
   border-radius: 12px;
   cursor: pointer;
 }
+.forge-help {
+  margin: 6px 0 10px;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  opacity: 0.8;
+}
+.shop-row small.forge-next {
+  color: #5be37a;
+  opacity: 1;
+}
 .shop-empty {
   padding: 20px;
   text-align: center;
