@@ -7,6 +7,7 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 - [ ] Coordenadores de agentes (Claude Code + Codex) que dividem tarefas do TASKS.md entre vários agentes — @Fuzy / Claude — branch: lucastatsumi/feat-coordenadores-agentes
+- [ ] Medidor de ping (latência em ms no HUD) — @Fuzy (master) / Claude — branch: feat/ping
 
 ## A fazer
 
