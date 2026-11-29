@@ -7,7 +7,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 - [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
-- [ ] Corrigir o aviso "Atualizar jogo" (não aparece após deploy; precisa Ctrl+F5) — @Fuzy (master) / Claude — branch: fix/atualizar-jogo
 - [ ] Ataques do mouse (esquerdo rápido / direito forte, sempre saem, com buffer) + inventário com o dobro de slots — @Fuzy (master) / Claude — branch: feat/ataques-mouse
 - [ ] Visual das habilidades e ataques (Guerreiro e Mago: rastro, faíscas, projéteis, explosões, golpe leve/forte) — @Fuzy (master) / Claude — branch: feat/fx-habilidades
 - [ ] Dash: animação (investida + rastro + poeira), nerf do dash base e itens de dash por nível (distância, recarga, cargas, dash que causa dano) — @Fuzy (master) / Claude — branch: feat/dash
@@ -48,6 +47,12 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
+
+- [x] **Aviso "Atualizar jogo" de verdade (sem Ctrl+F5)** — @Fuzy (master) / Claude — branch: fix/atualizar-jogo
+  - **C (cliente):** `client/src/version.ts` — `/version.json?t=<agora>` com `cache: "no-store"` (nenhum cache do navegador/proxy segura a versão), checa a cada 20 s com a aba visível e também ao focar a janela, voltar para a aba, voltar a internet e `pageshow`. O botão abre `?v=<versão nova>` (endereço novo = HTML novo mesmo com cache no caminho) e o `?v=` some da barra ao carregar; `?nome=` e `?qualidade=` ficam.
+  - **A (servidor):** `server/src/index.ts` — HTML e `/version.json` com `no-store, no-cache, must-revalidate`, `CDN-Cache-Control`/`Surrogate-Control: no-store`, `Pragma` e `Expires`; `assets/` (hash no nome) com cache de 1 ano `immutable`. Nada de jogo muda.
+  - **Deploy:** `.github/workflows/deploy.yml` — o `rsync --delete` não apaga mais o `client/dist` antes do build (o servidor antigo não fica sem jogo durante o deploy) e um passo novo confere, depois do restart, que o servidor entrega o `version.json` do build novo e os cabeçalhos sem cache.
+  - **B (gameplay):** nada muda.
 
 - [x] **Lag / ping alto: snapshot em delta, predição e interpolação** — @Fuzy (master) / Claude — branch: feat/lag-rede (fecha 3 tarefas de A: reduzir snapshot, interpolação, predição)
   - **Medido antes:** snapshot de ~19 KB 20x/s para CADA jogador (~380 KB/s ≈ 3 Mbit/s por jogador; 4 jogadores ≈ 12 Mbit/s de upload do Raspberry). 75% eram os ~150 monstros do mapa inteiro, mandados todo tick mesmo parados/longe. `setInterval` do tick atrasava (~62 ms em vez de 50 no Windows). Movimento do próprio herói esperava ida e volta + tick + suavização.

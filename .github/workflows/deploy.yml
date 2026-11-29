@@ -17,13 +17,35 @@ jobs:
       - name: Check out main
         uses: actions/checkout@v4
       - name: Copy release into the live directory
-        run: rsync -a --delete --exclude=.git/ --exclude=node_modules/ --exclude=client/node_modules/ ./ /home/lucaspi/hordas-online/
+        run: rsync -a --delete --exclude=.git/ --exclude=node_modules/ --exclude=client/node_modules/ --exclude=client/dist/ ./ /home/lucaspi/hordas-online/
       - name: Install dependencies
         run: npm ci --prefix /home/lucaspi/hordas-online
       - name: Build game client
         run: npm run build --prefix /home/lucaspi/hordas-online
       - name: Restart game server
         run: sudo /usr/bin/systemctl restart hordas-online
+      - name: Check published version
+        run: |
+          # Confere se o servidor reiniciado entrega o version.json do build novo, sem cache.
+          PORT=$(systemctl show hordas-online -p Environment --value | tr ' ' '\n' | sed -n 's/^PORT=//p')
+          PORT=${PORT:-3001}
+          expected=$(cat /home/lucaspi/hordas-online/client/dist/version.json)
+          served=""
+          for i in $(seq 1 30); do
+            served=$(curl -fsS "http://127.0.0.1:$PORT/version.json?t=$(date +%s%N)" || true)
+            [ "$served" = "$expected" ] && break
+            sleep 1
+          done
+          echo "build:    $expected"
+          echo "servido:  $served"
+          echo "--- /version.json"; curl -sSI "http://127.0.0.1:$PORT/version.json" | grep -i -E "^(cache-control|cdn-cache-control|expires)"
+          echo "--- /";             curl -sSI "http://127.0.0.1:$PORT/" | grep -i -E "^(cache-control|cdn-cache-control|expires)"
+          [ "$served" = "$expected" ]
+      - name: Show what sits in front of the game server
+        continue-on-error: true
+        run: |
+          for unit in nginx caddy apache2 cloudflared tailscaled; do echo "$unit: $(systemctl is-active $unit 2>/dev/null || true)"; done
+          grep -h -i "hostname" /etc/cloudflared/*.y*ml "$HOME"/.cloudflared/*.y*ml 2>/dev/null || true
       - name: Diagnóstico do Raspberry (rede e desempenho)
         continue-on-error: true
         run: |

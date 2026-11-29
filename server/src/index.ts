@@ -25,6 +25,16 @@ const TYPES: Record<string, string> = {
   ".md": "text/plain; charset=utf-8",
 };
 
+// HTML e version.json nunca podem ficar em cache (nem no navegador, nem em proxy/CDN na frente do Pi):
+// é por eles que a aba descobre que saiu uma versão nova.
+const NO_STORE = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+  "CDN-Cache-Control": "no-store",
+  "Surrogate-Control": "no-store",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
 const http = createServer((req, res) => {
   // diagnóstico de rede/desempenho (números do último minuto; ver room.ts)
   if (req.url?.split("?", 1)[0] === "/stats") {
@@ -33,7 +43,7 @@ const http = createServer((req, res) => {
     return;
   }
   if (req.url?.split("?", 1)[0] === "/version.json") {
-    res.setHeader("Cache-Control", "no-store");
+    for (const [name, value] of Object.entries(NO_STORE)) res.setHeader(name, value);
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.writeHead(405, { Allow: "GET, HEAD" }).end();
       return;
@@ -61,10 +71,14 @@ const http = createServer((req, res) => {
   }
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(DIST, "index.html");
   const ext = extname(file);
+  const hashed = file.startsWith(join(DIST, "assets"));
   res.writeHead(200, {
     "Content-Type": TYPES[ext] ?? "application/octet-stream",
-    // arquivos com hash no nome (assets/) e modelos mudam pouco: guarda no cache do navegador
-    "Cache-Control": ext === ".html" ? "no-store" : "public, max-age=86400",
+    // HTML: nunca em cache. assets/ tem hash no nome (muda a cada build): cache longo.
+    // Modelos são pedidos com ?v=<versão> (render/assets.ts), então a versão nova pega o arquivo novo.
+    ...(ext === ".html"
+      ? NO_STORE
+      : { "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "public, max-age=86400" }),
   });
   res.end(readFileSync(file));
 });
