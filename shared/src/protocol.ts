@@ -144,7 +144,7 @@ export const SLOT_INFO: Record<EquipSlot, { label: string; icon: string; accepts
   anel2: { label: "Anel 2", icon: "💍", accepts: "anel" },
 };
 
-export const BAG_SIZE = 12;
+export const BAG_SIZE = 24;
 
 export interface ItemState {
   id: number;
