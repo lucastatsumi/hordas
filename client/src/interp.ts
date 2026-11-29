@@ -53,6 +53,11 @@ export class Interp {
         return true;
       }
     }
+    // uma amostra só (parado desde que apareceu): fica nela. Sem isto `out` ficava com o valor anterior
+    // (a posição da última entidade desenhada) e o monstro parado aparecia no lugar errado.
+    const last = s[s.length - 1];
+    out.x = last.x;
+    out.z = last.z;
     return true;
   }
 }
