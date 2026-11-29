@@ -1,7 +1,8 @@
 // Dono: C — Fuzy (cenário)
 // Cenário medieval com modelos .glb (CC0): árvores da arena, pedras da borda, acampamento no centro e vila fora do mapa.
-// Tudo é só enfeite (o servidor não tem colisão). Se os modelos não carregarem, stage.ts usa o cenário antigo.
+// A posição dos sólidos vem do mesmo cenário compartilhado que o servidor usa.
 import * as THREE from "three";
+import { ARENA, CAMP, CAMP_FIRE, LAIRS, VILLAGE, type SceneItem, type SolidBatch, type TreePosition } from "../../../shared/src/scenery";
 import { addInstanced, getAsset } from "./assets";
 import { VEGETACAO_FILES, addArbustosVariados, addArvoresVariadas } from "../mapa/vegetacao";
 
@@ -19,58 +20,49 @@ export const SCENERY_FILES = [
 
 export const hasScenery = () => !!getAsset(f("tree"));
 
-type Item = { x: number; z: number; rot: number; scale: number };
+type Item = SceneItem;
 
 // árvores da arena: tipos, tamanhos, cores e inclinação variados, balançando com o vento (ver mapa/vegetacao.ts)
-export function addSceneryTrees(scene: THREE.Scene, rand: () => number, positions: [number, number, number][]) {
+export function addSceneryTrees(scene: THREE.Scene, rand: () => number, positions: TreePosition[]) {
   addArvoresVariadas(scene, rand, positions);
 }
 
-// pedras marcando a borda da arena
-export function addSceneryBorderRocks(scene: THREE.Scene, rand: () => number, W: number, H: number) {
-  const names = ["rock_medium", "rock_medium_2", "rock_medium_3"];
-  const groups: Item[][] = names.map(() => []);
-  const push = (x: number, z: number) =>
-    groups[Math.floor(rand() * names.length)].push({ x, z, rot: rand() * Math.PI * 2, scale: 0.9 + rand() * 0.8 });
-  for (let i = 0; i <= W; i += 2.6) push(i, -1), push(i, H + 1);
-  for (let i = 0; i <= H; i += 2.6) push(-1, i), push(W + 1, i);
-  names.forEach((n, i) => addInstanced(scene, f(n), groups[i], 1.4));
+// Os substitutos deixam os sólidos visíveis mesmo se algum modelo falhar.
+export function addSolidBatches(scene: THREE.Scene, batches: SolidBatch[]) {
+  for (const { name, height, items, base } of batches) {
+    if (addInstanced(scene, f(name), items, height) || !items.length) continue;
+    const rock = name.startsWith("rock_");
+    const geometry = rock ? new THREE.DodecahedronGeometry(1) : new THREE.CylinderGeometry(0.85, 1, 1, 8);
+    const material = new THREE.MeshStandardMaterial({ color: rock || name === "well" ? 0x8b857b : 0x856844, flatShading: true });
+    const mesh = new THREE.InstancedMesh(geometry, material, items.length * base.length);
+    const dummy = new THREE.Object3D();
+    let i = 0;
+    for (const item of items) {
+      const cos = Math.cos(item.rot);
+      const sin = Math.sin(item.rot);
+      for (const [x, z, radius] of base) {
+        const h = height * item.scale;
+        dummy.position.set(item.x + (x * cos + z * sin) * item.scale, h / 2, item.z + (z * cos - x * sin) * item.scale);
+        dummy.scale.set(radius * item.scale, rock ? h / 2 : h, radius * item.scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i++, dummy.matrix);
+      }
+    }
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
 }
 
-// acampamento no meio da arena (onde todo mundo nasce): fogueira com luz, poço, barracas e tralhas em volta
-export function addCamp(scene: THREE.Scene, rand: () => number, cx: number, cz: number) {
-  const animated: ((t: number) => void)[] = [];
-  const at = (r: number, a: number): Item => ({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, rot: -a + Math.PI / 2, scale: 1 });
-
-  addInstanced(scene, f("bonfire"), [{ x: cx + 4, z: cz - 3, rot: 0, scale: 1 }], 1.0);
+export function addCamp(scene: THREE.Scene) {
+  addSolidBatches(scene, CAMP.solids);
+  addInstanced(scene, f("banner"), CAMP.banners, 3.2);
   const fire = new THREE.PointLight(0xff9a3c, 12, 14, 1.6);
-  fire.position.set(cx + 4, 1.2, cz - 3);
+  fire.position.set(CAMP_FIRE.x, 1.2, CAMP_FIRE.z);
   fire.userData.fogueira = { y: 0.25, s: 1.4 }; // chama/brasas e a luz tremendo: mapa/ambiente.ts
   scene.add(fire);
-
-  addInstanced(scene, f("well"), [{ x: cx - 5, z: cz + 3, rot: 0.4, scale: 1 }], 2.6);
-  addInstanced(scene, f("market_stand"), [at(11, 0.6)], 3);
-  addInstanced(scene, f("market_stand_2"), [at(11, 2.3)], 3);
-  addInstanced(scene, f("cart"), [at(12, 3.6)], 2);
-  addInstanced(scene, f("practice_dummy"), [at(10.5, 4.6), at(10.5, 4.95)], 2);
-  addInstanced(scene, f("target"), [at(12, 5.6)], 2);
-  addInstanced(scene, f("banner"), [0, 1.57, 3.14, 4.71].map((a) => at(13.5, a + 0.78)), 3.2);
-
-  const scatter = (name: string, n: number, h: number) =>
-    addInstanced(
-      scene,
-      f(name),
-      Array.from({ length: n }, () => ({ ...at(8 + rand() * 5, rand() * Math.PI * 2), rot: rand() * Math.PI * 2 })),
-      h,
-    );
-  scatter("barrel", 7, 1.1);
-  scatter("crate", 6, 0.9);
-  scatter("hay", 4, 0.9);
-  return animated;
 }
 
 // vila fora do mapa (atrás das pedras do norte), só paisagem
-export const VILLAGE = { x0: -30, x1: 30, z0: -28, z1: -5 }; // relativo ao centro em x; z absoluto
 export function addVillage(scene: THREE.Scene, rand: () => number, cx: number) {
   const houses: [string, number][] = [
     ["fantasy_house", 5],
@@ -106,49 +98,19 @@ export function addSceneryBushes(scene: THREE.Scene, rand: () => number, positio
   addArbustosVariados(scene, rand, positions);
 }
 
-// montinhos de pedra com flores e cogumelos (no lugar dos cristais, que não combinavam com o tema medieval)
-export function addSceneryRockClusters(scene: THREE.Scene, rand: () => number, centers: [number, number][]) {
-  const rocks: Item[][] = [[], [], []];
-  const flowers: Item[][] = [[], []];
-  const mushrooms: Item[] = [];
-  for (const [cx, cz] of centers) {
-    const n = 2 + Math.floor(rand() * 3);
-    for (let i = 0; i < n; i++) {
-      rocks[Math.floor(rand() * 3)].push({ x: cx + (rand() - 0.5) * 2.5, z: cz + (rand() - 0.5) * 2.5, rot: rand() * 6.3, scale: 0.8 + rand() * 0.9 });
-    }
-    for (let i = 0; i < 3; i++) {
-      flowers[Math.floor(rand() * 2)].push({ x: cx + (rand() - 0.5) * 4, z: cz + (rand() - 0.5) * 4, rot: rand() * 6.3, scale: 0.8 + rand() * 0.5 });
-    }
-    if (rand() < 0.6) mushrooms.push({ x: cx + (rand() - 0.5) * 3, z: cz + (rand() - 0.5) * 3, rot: rand() * 6.3, scale: 0.8 + rand() * 0.6 });
-  }
-  ["rock_medium", "rock_medium_2", "rock_medium_3"].forEach((n, i) => addInstanced(scene, f(n), rocks[i], 1.6));
-  ["flower_group", "flower_group_2"].forEach((n, i) => addInstanced(scene, f(n), flowers[i], 0.6, false));
-  addInstanced(scene, f("mushroom"), mushrooms, 0.7);
+// Montinhos de pedra com flores e cogumelos.
+export function addSceneryRockClusters(scene: THREE.Scene) {
+  addSolidBatches(scene, ARENA.rocks);
+  ["flower_group", "flower_group_2"].forEach((n, i) => addInstanced(scene, f(n), ARENA.flowers[i], 0.6, false));
+  addInstanced(scene, f("mushroom"), ARENA.mushrooms, 0.7);
 }
 
-// covis dos chefes nos 4 cantos (mesmas posições do servidor: 380 px dos cantos): tochas e pedras em roda
-export function addBossLairs(scene: THREE.Scene, rand: () => number, W: number, H: number) {
-  const m = 380 / 20; // px -> unidades (S = 1/20)
-  const lairs: [number, number][] = [
-    [m, m],
-    [W - m, m],
-    [m, H - m],
-    [W - m, H - m],
-  ];
-  const torches: Item[] = [];
-  const rocks: Item[] = [];
-  for (const [cx, cz] of lairs) {
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      torches.push({ x: cx + Math.cos(a) * 13, z: cz + Math.sin(a) * 13, rot: 0, scale: 1 });
-      rocks.push({ x: cx + Math.cos(a + 0.4) * 14.5, z: cz + Math.sin(a + 0.4) * 14.5, rot: rand() * 6.3, scale: 1.2 + rand() });
-    }
+export function addBossLairs(scene: THREE.Scene) {
+  addSolidBatches(scene, LAIRS.solids);
+  addInstanced(scene, "/models/props/torch_lit.glb", LAIRS.torches, 2.2);
+  for (const [x, z] of LAIRS.centers) {
     const light = new THREE.PointLight(0xff7043, 18, 30, 1.5);
-    light.position.set(cx, 3, cz);
+    light.position.set(x, 3, z);
     scene.add(light);
   }
-  addInstanced(scene, "/models/props/torch_lit.glb", torches, 2.2);
-  ["rock_medium", "rock_medium_2", "rock_medium_3"].forEach((n, i) =>
-    addInstanced(scene, f(n), rocks.filter((_, j) => j % 3 === i), 1.8),
-  );
 }

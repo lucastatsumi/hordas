@@ -1,9 +1,10 @@
 // Dono: C — Fuzy (cliente 3D)
 // Vegetação e objetos do cenário: tufos de grama e flores instanciados pelo chão, pedrinhas,
 // árvores/arbustos com variação (tamanho, giro, inclinação, cor) e detalhes perto de ruínas, acampamento e covis.
-// Tudo é só enfeite (o servidor não tem colisão) e usa InstancedMesh (1 desenho por tipo de peça).
+// A vegetação usa InstancedMesh (1 desenho por tipo de peça). Os troncos da arena têm base de colisão compartilhada.
 // A grama é baixa e de cor parecida com o chão para não atrapalhar a leitura dos monstros e magias.
 import * as THREE from "three";
+import type { TreePosition } from "../../../shared/src/scenery";
 import { getAsset } from "../render/assets";
 import { WORLD } from "../../../shared/src/protocol";
 import { aoMudarQualidade, porQualidade, QUALIDADE } from "./qualidade";
@@ -143,7 +144,7 @@ const TIPOS_ARVORE: [string, number, number][] = [
   ["dead_tree_2", 1, 4.6],
 ];
 
-export function addArvoresVariadas(scene: THREE.Scene, rand: () => number, positions: [number, number, number][]) {
+export function addArvoresVariadas(scene: THREE.Scene, rand: () => number, positions: TreePosition[]) {
   const W = WORLD.width / 20;
   const H = WORLD.height / 20;
   const tipos = TIPOS_ARVORE.filter(([n]) => getAsset(glb(n)));
@@ -406,11 +407,8 @@ function addDetalhes(scene: THREE.Scene, W: number, H: number, covis: [number, n
 
   // covis: cada chefe com seu clima (cogumelos / pedras / árvores queimadas / mato morto)
   covis.forEach(([lx, lz], k) => {
-    for (let i = 0; i < 6; i++) {
-      const p = emVolta(lx, lz, 16, 22);
-      if (k === 0) por("mushroom", { ...p, scale: 1.4 + r() * 1.4, tint: tom(r, 0, 1.5) });
-      else if (k === 1) por("pedra", { ...p, scale: 0.9 + r() * 0.9, tint: new THREE.Color(0.75, 0.75, 0.8) });
-      else por(r() < 0.5 ? "dead_tree_3" : "dead_tree_4", { ...p, scale: 0.8 + r() * 0.4, tint: k === 3 ? new THREE.Color(0.75, 0.55, 0.5) : tom(r, 1), tilt: (r() - 0.5) * 0.25 });
+    if (k === 0) {
+      for (let i = 0; i < 6; i++) por("mushroom", { ...emVolta(lx, lz, 16, 22), scale: 1.4 + r() * 1.4, tint: tom(r, 0, 1.5) });
     }
     for (let i = 0; i < 10; i++) {
       const p = emVolta(lx, lz, 10, 18);
@@ -430,8 +428,6 @@ function addDetalhes(scene: THREE.Scene, W: number, H: number, covis: [number, n
     mushroom: [0.7, 0, true],
     crate: [0.9, 0, true],
     hay: [0.9, 0, true],
-    dead_tree_3: [4.8, 0.05, true],
-    dead_tree_4: [4.4, 0.05, true],
   };
   for (const [nome, itens] of lotes) {
     if (nome === "pedra") {

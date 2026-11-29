@@ -5,8 +5,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
-- [ ] Colisão física em pedras e objetos sólidos do cenário — @Fuzy (master) / Codex — branch: lucastatsumi/colisao-pedras
-
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 - [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
 - [ ] Ataques do mouse (esquerdo rápido / direito forte, sempre saem, com buffer) + inventário com o dobro de slots — @Fuzy (master) / Claude — branch: feat/ataques-mouse
@@ -49,6 +47,11 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
+
+- [x] **Colisão física em pedras e objetos sólidos do cenário** — @Fuzy (master) / Codex
+  - **A (servidor):** `server/src/game/players.ts` resolve caminhada e dash contra as bases dos sólidos no plano da arena, inclusive durante o pulo. Nascimento e renascimento escolhem espaço livre.
+  - **C (cliente):** `client/src/interp.ts` usa a mesma colisão para predição e correções, e o cenário desenha os sólidos nas posições compartilhadas. Grama, flores, arbustos e pedrinhas permanecem decorativos.
+  - **Compartilhado:** `shared/src/scenery.ts` e `shared/src/playerMovement.ts` definem as bases e a varredura. Cobertura com `npx tsx --test server/test/playerMovement.test.ts`.
 
 - [x] **Aviso "Atualizar jogo" de verdade (sem Ctrl+F5)** — @Fuzy (master) / Claude — branch: fix/atualizar-jogo
   - **C (cliente):** `client/src/version.ts` — `/version.json?t=<agora>` com `cache: "no-store"` (nenhum cache do navegador/proxy segura a versão), checa a cada 20 s com a aba visível e também ao focar a janela, voltar para a aba, voltar a internet e `pageshow`. O botão abre `?v=<versão nova>` (endereço novo = HTML novo mesmo com cache no caminho) e o `?v=` some da barra ao carregar; `?nome=` e `?qualidade=` ficam.

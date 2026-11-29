@@ -1,5 +1,6 @@
 // Dono: A — Herculano (jogador, movimento, pulo e dash)
-import { DEFAULT_HERO, PLAYER_RADIUS, ULT_MAX, WORLD, type HeroId, type Stats } from "../../../shared/src/protocol";
+import { DEFAULT_HERO, ULT_MAX, WORLD, type HeroId, type Stats } from "../../../shared/src/protocol";
+import { isPlayerPositionClear, movePlayer } from "../../../shared/src/playerMovement";
 import type { Player, World } from "./types";
 
 export const BASE_STATS: Stats = {
@@ -25,13 +26,22 @@ const DASH_COOLDOWN = 2.2; // reduzido pela Recarga
 const ULT_PASSIVE_PER_SECOND = 0.8;
 const RESPAWN_TIME = 6; // RPG: quem cai renasce no acampamento (não perde nada)
 
+function spawnPosition() {
+  const x = WORLD.width / 2;
+  const y = WORLD.height / 2;
+  for (let i = 0; i < 8; i++) {
+    const position = { x: x + (Math.random() - 0.5) * 120, y: y + (Math.random() - 0.5) * 120 };
+    if (isPlayerPositionClear(position)) return position;
+  }
+  return { x, y };
+}
+
 export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HERO): Player {
   return {
     id,
     name,
     hero,
-    x: WORLD.width / 2 + (Math.random() - 0.5) * 120,
-    y: WORLD.height / 2 + (Math.random() - 0.5) * 120,
+    ...spawnPosition(),
     z: 0,
     dirX: 0,
     dirY: 1,
@@ -75,8 +85,6 @@ export function createPlayer(id: string, name: string, hero: HeroId = DEFAULT_HE
   };
 }
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-
 export function isAirborne(p: Player) {
   return p.z > AIRBORNE_HEIGHT;
 }
@@ -119,8 +127,7 @@ export function updatePlayers(world: World, dt: number) {
       if (p.respawnT <= 0) {
         p.alive = true;
         p.hp = p.stats.maxHp;
-        p.x = WORLD.width / 2 + (Math.random() - 0.5) * 120;
-        p.y = WORLD.height / 2 + (Math.random() - 0.5) * 120;
+        Object.assign(p, spawnPosition());
         p.invulnT = 2;
       }
       continue;
@@ -155,14 +162,10 @@ export function updatePlayers(world: World, dt: number) {
 
     if (p.dashT > 0) {
       p.dashT -= dt;
-      p.x += p.dashDirX * DASH_SPEED * dt;
-      p.y += p.dashDirY * DASH_SPEED * dt;
+      movePlayer(p, p.dashDirX * DASH_SPEED * dt, p.dashDirY * DASH_SPEED * dt);
     } else {
-      p.x += dx * p.stats.moveSpeed * dt;
-      p.y += dy * p.stats.moveSpeed * dt;
+      movePlayer(p, dx * p.stats.moveSpeed * dt, dy * p.stats.moveSpeed * dt);
     }
-    p.x = clamp(p.x, PLAYER_RADIUS, WORLD.width - PLAYER_RADIUS);
-    p.y = clamp(p.y, PLAYER_RADIUS, WORLD.height - PLAYER_RADIUS);
 
     // pulo (Espaço) — dispara quando aperta, não segurando
     p.jumpCd -= dt;

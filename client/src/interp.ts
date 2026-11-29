@@ -4,7 +4,8 @@
 //   em vez de correr atrás do último. Fica liso mesmo com snapshot chegando irregular.
 // - Predictor: o próprio herói anda na hora em que você aperta a tecla (mesma conta do servidor em
 //   server/src/game/players.ts) e vai sendo corrigido aos poucos pela posição que o servidor manda.
-import { PLAYER_RADIUS, WORLD, type InputState } from "../../shared/src/protocol";
+import type { InputState } from "../../shared/src/protocol";
+import { movePlayer } from "../../shared/src/playerMovement";
 
 export const INTERP_DELAY_MS = 110; // ~2 snapshots de atraso (20/s)
 const GAP_MS = 250; // ficou parado mais que isso = recomeça a interpolar dali (não "escorrega" do ponto antigo)
@@ -82,8 +83,7 @@ export class Predictor {
     if (len > 0) {
       dx /= len;
       dy /= len;
-      this.x = Math.max(PLAYER_RADIUS, Math.min(WORLD.width - PLAYER_RADIUS, this.x + dx * speed * dt));
-      this.y = Math.max(PLAYER_RADIUS, Math.min(WORLD.height - PLAYER_RADIUS, this.y + dy * speed * dt));
+      movePlayer(this, dx * speed * dt, dy * speed * dt);
     }
     this.hist.push({ t, x: this.x, y: this.y });
     while (this.hist.length && this.hist[0].t < t - HISTORY_MS) this.hist.shift();
@@ -119,13 +119,14 @@ export class Predictor {
       this.hist.length = 0;
       return;
     }
-    const cx = ex * CORRECTION;
-    const cy = ey * CORRECTION;
-    this.x += cx;
-    this.y += cy;
+    const x = this.x;
+    const y = this.y;
+    movePlayer(this, ex * CORRECTION, ey * CORRECTION);
+    const appliedX = this.x - x;
+    const appliedY = this.y - y;
     for (const h of this.hist) {
-      h.x += cx;
-      h.y += cy;
+      h.x += appliedX;
+      h.y += appliedY;
     }
   }
 }

@@ -1,17 +1,16 @@
 // Dono: Amigo C (cenário 3D)
 import * as THREE from "three";
 import {
-  VILLAGE,
   addBossLairs,
   addCamp,
-  addSceneryBorderRocks,
   addSceneryBushes,
   addSceneryRockClusters,
   addSceneryTrees,
+  addSolidBatches,
   addVillage,
   hasScenery,
 } from "./scenery";
-import { WORLD } from "../../../shared/src/protocol";
+import { ARENA, CENTER_CLEAR, OUTSKIRTS, rng, SCENE_HEIGHT, SCENE_PAD, SCENE_SCALE, SCENE_WIDTH, type TreePosition } from "../../../shared/src/scenery";
 import { createTerrain, terrainHeight, terrainTrails } from "../mapa/terreno";
 import { criarAtmosfera } from "../mapa/luz";
 import { addVegetacao, registrarLocal } from "../mapa/vegetacao";
@@ -19,19 +18,9 @@ import { criarAmbiente } from "../mapa/ambiente";
 import { addMapFeature } from "../hud/mapFeatures";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
-export const S = 1 / 20;
-export const W = WORLD.width * S;
-export const H = WORLD.height * S;
-
-// Gerador aleatório com semente: todos os jogadores veem o MESMO cenário
-export function rng(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export const S = SCENE_SCALE;
+export const W = SCENE_WIDTH;
+export const H = SCENE_HEIGHT;
 
 export interface Stage {
   follow(x: number, z: number): void;
@@ -42,22 +31,16 @@ export function createStage(scene: THREE.Scene): Stage {
   // céu, neblina, sol e sombras: client/src/mapa/luz.ts
   const atmosfera = criarAtmosfera(scene);
 
-  const pad = 60;
-  createTerrain(scene, pad); // chão com grama, trilhas e morros (client/src/mapa/terreno.ts)
+  createTerrain(scene, SCENE_PAD); // chão com grama, trilhas e morros (client/src/mapa/terreno.ts)
   // minimapa: as trilhas vêm do terreno; ruínas, lagos e bosques são registrados em addProps
   terrainTrails().forEach((pts, trail) => pts.forEach((p) => addMapFeature({ kind: "trilha", trail, x: p.x / S, y: p.z / S })));
 
-  const rand = rng(1337);
-  addForest(scene, rand, pad);
-  if (hasScenery()) addSceneryBorderRocks(scene, rand, W, H);
-  else addBorderRocks(scene, rand);
+  addTrees(scene, rng(1337), OUTSKIRTS.forest);
+  addSolidBatches(scene, OUTSKIRTS.border);
   const animated = addProps(scene, rng(4242));
-  if (hasScenery()) {
-    // cenário medieval (.glb): acampamento no centro e vila fora do mapa
-    animated.push(...addCamp(scene, rng(77), W / 2, H / 2));
-    addVillage(scene, rng(99), W / 2);
-    addBossLairs(scene, rng(55), W, H);
-  }
+  addCamp(scene);
+  if (hasScenery()) addVillage(scene, rng(99), W / 2);
+  addBossLairs(scene);
   const vegetacao = addVegetacao(scene, W, H); // grama, flores, pedrinhas e detalhes (mapa/vegetacao.ts)
   animated.push((t) => vegetacao.update(t));
 
@@ -75,28 +58,8 @@ export function createStage(scene: THREE.Scene): Stage {
   };
 }
 
-// ---------- objetos espalhados pela arena (só enfeite, sem colisão) ----------
-
-const CENTER_CLEAR = 14; // área livre no meio, onde todo mundo nasce
-
-// sorteia N posições dentro da arena, longe do centro e umas das outras
-function scatter(rand: () => number, n: number, minDist: number, taken: [number, number][]) {
-  const out: [number, number][] = [];
-  let tries = 0;
-  while (out.length < n && tries++ < n * 60) {
-    const x = 6 + rand() * (W - 12);
-    const z = 6 + rand() * (H - 12);
-    if (Math.hypot(x - W / 2, z - H / 2) < CENTER_CLEAR) continue;
-    if ([...taken, ...out].some(([tx, tz]) => Math.hypot(tx - x, tz - z) < minDist)) continue;
-    out.push([x, z]);
-  }
-  taken.push(...out);
-  return out;
-}
-
 function addProps(scene: THREE.Scene, rand: () => number) {
   const animated: ((t: number) => void)[] = [];
-  const taken: [number, number][] = [];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -106,40 +69,29 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   const mossyMat = new THREE.MeshStandardMaterial({ color: 0x8f9a7a, roughness: 1, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x6d4c2f, roughness: 0.9, flatShading: true });
 
-  // (as trilhas de terra agora são pintadas no próprio terreno: client/src/mapa/terreno.ts)
-  // gasta os mesmos números sorteados das manchas antigas, para o resto do cenário ficar no mesmo lugar
-  for (let i = 0; i < 70 * 6; i++) rand();
-
   // --- ruínas: pilares (alguns quebrados/caídos) em volta de um piso de pedra ---
   const pillarGeo = new THREE.CylinderGeometry(0.55, 0.65, 1, 8).translate(0, 0.5, 0);
   const tileGeo = new THREE.BoxGeometry(1, 0.15, 1);
-  for (const [cx, cz] of scatter(rand, 9, 22, taken)) {
+  for (const { x: cx, z: cz, rot, tiles, pillars } of ARENA.ruins) {
     const ruin = new THREE.Group();
     ruin.position.set(cx, 0, cz);
-    ruin.rotation.y = rand() * Math.PI;
+    ruin.rotation.y = rot;
     registrarLocal("ruina", cx, cz, 6);
-    for (let tx = -2; tx <= 2; tx++) {
-      for (let tz = -2; tz <= 2; tz++) {
-        if (rand() < 0.25) continue;
-        const tile = new THREE.Mesh(tileGeo, rand() < 0.3 ? mossyMat : stoneMat);
-        tile.scale.set(1.9, 1, 1.9);
-        tile.position.set(tx * 2, 0.05, tz * 2);
-        tile.rotation.y = (rand() - 0.5) * 0.15;
-        tile.receiveShadow = true;
-        ruin.add(tile);
-      }
+    for (const data of tiles) {
+      const tile = new THREE.Mesh(tileGeo, data.mossy ? mossyMat : stoneMat);
+      tile.scale.set(1.9, 1, 1.9);
+      tile.position.set(data.x, 0.05, data.z);
+      tile.rotation.y = data.rot;
+      tile.receiveShadow = true;
+      ruin.add(tile);
     }
-    const count = 6;
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2;
-      const fallen = rand() < 0.2;
-      const h = fallen ? 3.5 : 1 + rand() * 4;
-      const pillar = new THREE.Mesh(pillarGeo, rand() < 0.4 ? mossyMat : stoneMat);
-      pillar.scale.set(1, h, 1);
-      pillar.position.set(Math.cos(a) * 5.5, 0, Math.sin(a) * 5.5);
-      if (fallen) {
+    for (const data of pillars) {
+      const pillar = new THREE.Mesh(pillarGeo, data.mossy ? mossyMat : stoneMat);
+      pillar.scale.set(1, data.height, 1);
+      pillar.position.set(data.x, 0, data.z);
+      if (data.fallen) {
         pillar.rotation.z = Math.PI / 2;
-        pillar.rotation.y = rand() * 3;
+        pillar.rotation.y = data.rot;
         pillar.position.y = 0.6;
       }
       pillar.castShadow = pillar.receiveShadow = true;
@@ -159,29 +111,26 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   });
   const lilyMat = new THREE.MeshStandardMaterial({ color: 0x4caf50, flatShading: true });
   const shoreGeo = new THREE.DodecahedronGeometry(1, 0);
-  for (const [cx, cz] of scatter(rand, 6, 20, taken)) {
+  for (const { x: cx, z: cz, radius: r, aspect, stones, lilies } of ARENA.ponds) {
     const pond = new THREE.Group();
     pond.position.set(cx, 0, cz);
-    const r = 3 + rand() * 2.5;
     registrarLocal("lago", cx, cz, r + 0.4);
     const water = new THREE.Mesh(new THREE.CircleGeometry(r, 28).rotateX(-Math.PI / 2), waterMat);
     water.position.y = 0.04;
-    water.scale.set(1, 1, 0.7 + rand() * 0.3);
+    water.scale.set(1, 1, aspect);
     water.receiveShadow = true;
     water.userData.agua = true; // vira água estilizada em mapa/agua.ts
     pond.add(water);
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + rand() * 0.3;
+    for (const { x, z, scale: s } of stones) {
       const rock = new THREE.Mesh(shoreGeo, stoneMat);
-      const s = 0.3 + rand() * 0.4;
       rock.scale.set(s, s * 0.6, s);
-      rock.position.set(Math.cos(a) * r, s * 0.2, Math.sin(a) * r * water.scale.z);
+      rock.position.set(x, s * 0.2, z);
       rock.castShadow = true;
       pond.add(rock);
     }
-    for (let i = 0; i < 4; i++) {
+    for (const { x, z } of lilies) {
       const lily = new THREE.Mesh(new THREE.CircleGeometry(0.35, 8).rotateX(-Math.PI / 2), lilyMat);
-      lily.position.set((rand() - 0.5) * r, 0.06, (rand() - 0.5) * r * 0.6);
+      lily.position.set(x, 0.06, z);
       pond.add(lily);
     }
     scene.add(pond);
@@ -191,7 +140,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
 
   // --- fogueiras (a chama, as brasas e a luz tremendo ficam em mapa/ambiente.ts) ---
   const logGeo = new THREE.CylinderGeometry(0.15, 0.15, 1.4, 6);
-  for (const [cx, cz] of scatter(rand, 6, 18, taken)) {
+  for (const [cx, cz] of ARENA.fires) {
     const fire = new THREE.Group();
     fire.position.set(cx, 0, cz);
     registrarLocal("fogueira", cx, cz, 2.6);
@@ -221,60 +170,25 @@ function addProps(scene: THREE.Scene, rand: () => number) {
     seat.castShadow = true;
     fire.add(seat);
     scene.add(fire);
-    rand(); // fase da chama antiga: gasta o número para o resto do cenário continuar no mesmo lugar
   }
 
-  // --- cristais brilhantes (com os modelos .glb: montinhos de pedra com flores) ---
-  const crystalGeo = new THREE.OctahedronGeometry(1, 0);
-  const crystalColors = [0x7c4dff, 0x18ffff, 0xff4081];
-  const crystalSpots = scatter(rand, 12, 12, taken);
-  if (hasScenery()) addSceneryRockClusters(scene, rand, crystalSpots);
-  for (const [cx, cz] of hasScenery() ? [] : crystalSpots) {
-    const c = crystalColors[Math.floor(rand() * crystalColors.length)];
-    const mat = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.1, flatShading: true, transparent: true, opacity: 0.9 });
-    const group = new THREE.Group();
-    group.position.set(cx, 0, cz);
-    group.userData.cristal = c; // halo em mapa/ambiente.ts
-    const n = 3 + Math.floor(rand() * 4);
-    for (let i = 0; i < n; i++) {
-      const cr = new THREE.Mesh(crystalGeo, mat);
-      const h = 0.8 + rand() * 1.6;
-      cr.scale.set(0.3 + rand() * 0.2, h, 0.3 + rand() * 0.2);
-      cr.position.set((rand() - 0.5) * 1.4, h * 0.7, (rand() - 0.5) * 1.4);
-      cr.rotation.set((rand() - 0.5) * 0.6, rand() * 3, (rand() - 0.5) * 0.6);
-      cr.castShadow = true;
-      group.add(cr);
-    }
-    const light = new THREE.PointLight(c, 4, 6, 2);
-    light.position.y = 1.5;
-    group.add(light);
-    scene.add(group);
-    const phase = rand() * 10;
-    animated.push((t) => {
-      mat.emissiveIntensity = 0.5 + Math.sin(t * 2 + phase) * 0.25;
-    });
-  }
+  addSceneryRockClusters(scene);
 
   // --- árvores soltas na arena (em grupinhos) ---
-  const treePositions: [number, number, number][] = [];
-  for (const [cx, cz] of scatter(rand, 14, 16, taken)) {
-    addMapFeature({ kind: "bosque", x: cx / S, y: cz / S, r: 4.5 / S }); // minimapa
-    const n = 2 + Math.floor(rand() * 4);
-    for (let i = 0; i < n; i++) treePositions.push([cx + (rand() - 0.5) * 7, cz + (rand() - 0.5) * 7, 0.6 + rand() * 0.6]);
+  for (const [cx, cz] of ARENA.groves) {
+    addMapFeature({ kind: "bosque", x: cx / S, y: cz / S, r: 4.5 / S });
   }
-  if (hasScenery()) addSceneryTrees(scene, rand, treePositions);
-  else addTrees(scene, rand, treePositions);
+  if (hasScenery()) addSceneryTrees(scene, ARENA.treeRandom(), ARENA.trees);
+  else addTrees(scene, rand, ARENA.trees);
 
   // --- troncos caídos ---
   const trunkGeo = new THREE.CylinderGeometry(0.35, 0.4, 1, 8);
-  const logs = new THREE.InstancedMesh(trunkGeo, woodMat, 40);
-  for (let i = 0; i < logs.count; i++) {
-    const [x, z] = scatter(rand, 1, 4, taken)[0] ?? [rand() * W, rand() * H];
-    const len = 2 + rand() * 2.5;
-    const e = new THREE.Euler(0, rand() * Math.PI, Math.PI / 2);
-    m.compose(new THREE.Vector3(x, 0.35, z), new THREE.Quaternion().setFromEuler(e), new THREE.Vector3(1, len, 1));
+  const logs = new THREE.InstancedMesh(trunkGeo, woodMat, ARENA.logs.length);
+  ARENA.logs.forEach(({ x, z, length, rot }, i) => {
+    const e = new THREE.Euler(0, rot, Math.PI / 2);
+    m.compose(new THREE.Vector3(x, 0.35, z), new THREE.Quaternion().setFromEuler(e), new THREE.Vector3(1, length, 1));
     logs.setMatrixAt(i, m);
-  }
+  });
   logs.castShadow = logs.receiveShadow = true;
   scene.add(logs);
 
@@ -327,21 +241,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   return animated;
 }
 
-// Floresta fechada em volta da arena
-function addForest(scene: THREE.Scene, rand: () => number, pad: number) {
-  const positions: [number, number, number][] = [];
-  while (positions.length < 900) {
-    const x = -pad + rand() * (W + pad * 2);
-    const z = -pad + rand() * (H + pad * 2);
-    if (x > -2 && x < W + 2 && z > -2 && z < H + 2) continue;
-    // espaço livre para a vila (fora do mapa, ao norte)
-    if (hasScenery() && x > W / 2 + VILLAGE.x0 - 5 && x < W / 2 + VILLAGE.x1 + 5 && z > VILLAGE.z0 && z < VILLAGE.z1 + 3) continue;
-    positions.push([x, z, 0.8 + rand() * 0.9]);
-  }
-  addTrees(scene, rand, positions);
-}
-
-function addTrees(scene: THREE.Scene, rand: () => number, positions: [number, number, number][]) {
+function addTrees(scene: THREE.Scene, rand: () => number, positions: TreePosition[]) {
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.38, 1.6, 6).translate(0, 0.8, 0);
   const leaf1 = new THREE.ConeGeometry(1.7, 3, 7).translate(0, 2.9, 0);
   const leaf2 = new THREE.ConeGeometry(1.25, 2.3, 7).translate(0, 4.2, 0);
@@ -352,8 +252,8 @@ function addTrees(scene: THREE.Scene, rand: () => number, positions: [number, nu
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const color = new THREE.Color();
-  positions.forEach(([x, z, s], i) => {
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI * 2);
+  positions.forEach(([x, z, s, rot], i) => {
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot ?? rand() * Math.PI * 2);
     m.compose(new THREE.Vector3(x, terrainHeight(x, z) - 0.1, z), q, new THREE.Vector3(s, s, s));
     trunks.setMatrixAt(i, m);
     leaves1.setMatrixAt(i, m);
@@ -367,30 +267,4 @@ function addTrees(scene: THREE.Scene, rand: () => number, positions: [number, nu
     mesh.receiveShadow = true;
     scene.add(mesh);
   }
-}
-
-// Pedras marcando a borda da arena
-function addBorderRocks(scene: THREE.Scene, rand: () => number) {
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= W; i += 2.6) pts.push([i, -1], [i, H + 1]);
-  for (let i = 0; i <= H; i += 2.6) pts.push([-1, i], [W + 1, i]);
-
-  const rocks = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }),
-    pts.length,
-  );
-  const m = new THREE.Matrix4();
-  const e = new THREE.Euler();
-  const color = new THREE.Color();
-  pts.forEach(([x, z], i) => {
-    const s = 0.9 + rand() * 0.9;
-    e.set(rand() * 3, rand() * 3, rand() * 3);
-    m.compose(new THREE.Vector3(x, s * 0.3, z), new THREE.Quaternion().setFromEuler(e), new THREE.Vector3(s, s * 0.75, s));
-    rocks.setMatrixAt(i, m);
-    rocks.setColorAt(i, color.setHSL(0.6, 0.05, 0.45 + rand() * 0.15));
-  });
-  rocks.castShadow = true;
-  rocks.receiveShadow = true;
-  scene.add(rocks);
 }
