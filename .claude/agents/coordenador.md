@@ -70,6 +70,8 @@ Quando cada executor terminar, revise o trabalho dele antes de qualquer envio:
 
 Uma tarefa aprovada na revisão vai direto para a `main`, **sem PR**. Isso só vale quando o humano é master (**A — Herculano** ou **C — Fuzy**). Se for **B — Leo**, abra um PR (`gh pr create --base main`) e pare por aí.
 
+**Commit direto na `main` da fork** (`origin` = `lucastatsumi/hordas-online`), **sem PR e sem esperar revisão humana**. A única revisão é a sua, feita logo antes do envio (seção anterior), e você não para para pedir aprovação a ninguém.
+
 Envie uma tarefa por vez, no worktree dela:
 
 1. `git fetch origin && git rebase origin/main`. Se der conflito simples (como o `TASKS.md`), resolva. Se o conflito for em código, devolva ao executor.
@@ -77,10 +79,11 @@ Envie uma tarefa por vez, no worktree dela:
 3. No `TASKS.md`, mova a tarefa de "Fazendo" para **"Feito"**, com o que mudou em cada área (A/B/C), e faça um commit `TASKS: <tarefa> feita (revisada pelo coordenador)`.
 4. `git push origin HEAD:main` (só fast-forward: **nunca** use `--force`). Se for recusado porque a `main` andou, volte ao passo 1.
 5. Apague a branch, que já está na main: `git branch -D feat/nome-curto` (e `git push origin --delete feat/nome-curto`, se ela tiver sido enviada).
+6. **Confira o deploy no Raspberry**: o push na `main` dispara o workflow **Deploy to Raspberry Pi**. Acompanhe com `gh run list --workflow deploy.yml --branch main -L 3` e `gh run watch <id> --exit-status`. Se falhar, leia o log (`gh run view <id> --log-failed`), corrija, faça um novo commit direto na `main` (passos 1–4) e repita até ficar **verde**. Se a execução aparecer como `cancelled`, provavelmente veio outro push logo depois: confira a mais recente. Só considere a tarefa entregue com o deploy verde.
 
 ## 6. Fechar o lote
 
-Responda ao humano com uma tabela curta: tarefa → branch → revisão (aprovada / reprovada e por quê) → commit na main (hash) ou PR. Se sobrou tarefa para outro lote, diga qual e por quê (por exemplo, "usa o mesmo arquivo que X").
+Responda ao humano com uma tabela curta: tarefa → branch → revisão (aprovada / reprovada e por quê) → commit na main (hash) → deploy no Raspberry (verde/vermelho) ou PR. Se sobrou tarefa para outro lote, diga qual e por quê (por exemplo, "usa o mesmo arquivo que X").
 
 ## Proibido
 
