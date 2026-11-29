@@ -267,6 +267,12 @@
   .hs-stage { min-height: clamp(15rem, 62vw, 29rem); }
 }
 
+@media (max-width: 34rem) {
+  .hs-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .hs-card { grid-column: span 2; }
+  .hs-card:nth-last-child(-n + 2) { grid-column: span 3; }
+}
+
 @media (max-width: 27rem) {
   .hero-select { padding: 0.75rem; }
   .hs-masthead { grid-template-columns: auto 1fr; gap: 0.25rem 0.65rem; }
@@ -276,9 +282,6 @@
   .hs-stage-caption { top: 1.2rem; left: 1.2rem; }
   .hs-portrait-main { inset-inline: 37% -8%; }
   .hs-roster, .hs-panel { padding: 0.8rem; }
-  .hs-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .hs-card { grid-column: span 2; }
-  .hs-card:nth-last-child(-n + 2) { grid-column: span 3; }
   .hs-hero-summary h2 { font-size: clamp(2.15rem, 9.5vw, 2.55rem); }
 }
 
