@@ -5,8 +5,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
-- [ ] **Item 38 — Redesenhar o lobby do Hordas Online** — @Fuzy / Codex — branch: feat/lobby-acampamento
-
 - [ ] Exibir o nível acima dos personagens jogadores — @Fuzy (master) / Codex — branch: lucastatsumi/nivel-personagem
 
 - [ ] Drops mais raros para chefes de fase — @Fuzy (master) / Codex — branch: lucastatsumi/loot-chefes
@@ -55,6 +53,12 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
+
+- [x] **Item 38 — Redesenhar o lobby do Hordas Online** — @Fuzy / Codex
+  - **C (cliente):** ilustração original do acampamento central, retratos renderizados dos cinco modelos KayKit do jogo e ícones vetoriais das habilidades. O lobby adaptável preserva a seleção de herói, o carregamento e o acesso à conta.
+  - **Código:** `4a8768fa76543732739f3e4f792e41d65d13cb6b` na `main` do repositório canônico e da fork. Capturas do cliente compilado em [desktop](docs/evidencias/item-38/desktop.jpg), [celular](docs/evidencias/item-38/mobile.jpg) e [formulário no celular](docs/evidencias/item-38/mobile-entrada.jpg).
+  - **Validação:** `npm run typecheck` e `npm run build` passaram. Chrome com o servidor local confirmou escolha por teclado e toque, carregamento, criação de conta, entrada na partida, persistência da seleção e retorno ao lobby após senha incorreta. Conferido em 1440×900, 480×720, 390×844 e 320×480. O axe não encontrou violações WCAG A/AA nas regras executadas no desktop.
+  - **Deploy:** o [encaminhamento canônico](https://github.com/lucastatsumi/hordas/actions/runs/46227277194) e a [publicação no Raspberry Pi](https://github.com/lucastatsumi/hordas-online/actions/runs/46227290814) passaram para o SHA acima. Após reiniciar, o servidor entregou o mesmo identificador do build em `/version.json` (`f0c6431a-ec85-47de-a907-1fd33c9284a8`).
 
 - [x] **Mais alcance no ataque básico do Ladino** — @Fuzy (master) / Codex
   - **B (gameplay):** `server/src/game/heroes.ts` aumenta o alcance das Adagas de 290 para 340 px no kit usado pelo Encapuzado e pela Ladina.
