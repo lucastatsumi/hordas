@@ -5,6 +5,8 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 
 ## Fazendo
 
+- [ ] Colisão física em pedras e objetos sólidos do cenário — @Fuzy (master) / Codex — branch: lucastatsumi/colisao-pedras
+
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
 - [ ] Gráfico dos mobs (modelos, animação, flash de dano, barra de vida) — @Fuzy (master) / Claude — branch: feat/mobs-visual
 - [ ] Ataques do mouse (esquerdo rápido / direito forte, sempre saem, com buffer) + inventário com o dobro de slots — @Fuzy (master) / Claude — branch: feat/ataques-mouse
