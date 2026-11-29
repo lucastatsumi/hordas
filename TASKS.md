@@ -6,7 +6,6 @@ Tarefas marcadas com 🤝 mexem num contrato (`shared/src/protocol.ts` ou `serve
 ## Fazendo
 
 - [ ] CI no GitHub Actions (typecheck + build a cada PR e push na main) — @Fuzy / Claude — branch: ci/github-actions
-- [ ] Coordenadores de agentes (Claude Code + Codex) que dividem tarefas do TASKS.md entre vários agentes — @Fuzy / Claude — branch: lucastatsumi/feat-coordenadores-agentes
 - [ ] Medidor de ping (latência em ms no HUD) — @Fuzy (master) / Claude — branch: feat/ping
 
 ## A fazer
@@ -48,6 +47,10 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Coordenadores de agentes (Claude Code + Codex)** — @Fuzy (master) / Claude — branch: lucastatsumi/feat-coordenadores-agentes
+  - **Claude Code:** `.claude/agents/coordenador.md` (rode `claude --agent coordenador`) + `.claude/agents/executor.md`. Lê o `TASKS.md`, monta um lote de até 3 tarefas sem arquivos em comum, reserva na main, roda um executor por tarefa em worktree isolado, **revisa** e, se aprovado, envia **direto como commit para a `main`** (para B, abre PR).
+  - **Codex:** `AGENTS.md` (aponta para o CLAUDE.md), skill `.agents/skills/coordenador/SKILL.md` (digite `$coordenador`), papel `executor` em `.codex/config.toml` + `.codex/agents/executor.toml` (máx. 3 agentes). Cada executor usa um worktree em `.worktrees/` (no `.gitignore`). Precisa de `codex --trust` no projeto.
+  - **CLAUDE.md:** passo 5 ganhou a exceção do coordenador (revisão + commit automático na main). Nada muda no código de A, B e C.
 - [x] **Mapa no jogo: minimapa + mapa grande (M)** — @Fuzy / Claude — branch: feat/minimapa
   - **C (cliente):** módulo novo `client/src/hud/` (`minimapa.ts`, `minimapa.css`, `mapFeatures.ts`). Minimapa no canto de cima à direita (norte para cima, seta = para onde anda, leque = câmera), zoom com rodinha/+/-; mapa grande com legenda na tecla M (fecha com M/Esc/✕/toque fora); no celular fica menor e abre com toque. Canvas 2D a ~12 quadros/s.
   - `render/stage.ts`: `addMapFeature(...)` registrando lagos, ruínas e bosques, e as trilhas vindas de `terrainTrails()` (mapa/terreno.ts) para o mapa. **Quem mexer no cenário: mantenha essas chamadas** (senão somem do mapa).

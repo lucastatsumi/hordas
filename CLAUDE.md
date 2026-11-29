@@ -14,6 +14,7 @@ São 3 pessoas — **A = Herculano**, **B = Leo**, **C = Fuzy** — cada uma com
    - Se o push der conflito no TASKS.md, faça `git pull`, veja se alguém pegou a mesma tarefa e, se pegou, escolha outra.
 4. Crie a branch `feat/nome-curto` e trabalhe nela (de preferência num `git worktree` próprio).
 5. Ao terminar: `npm run typecheck`, teste com `npm run dev`, abra Pull Request, e mova a tarefa para "Feito" no PR.
+   - **Exceção — coordenador de agentes** (`claude --agent coordenador` no Claude Code, `$coordenador` no Codex): quando o humano é A ou C, cada tarefa dos executores é **revisada pelo coordenador** e, se aprovada e com typecheck passando, vai **direto como commit para a `main`** (rebase + push, nunca `--force`), sem PR. Para B continua com PR.
 
 ## Quem é dono de quê
 

@@ -3,3 +3,6 @@ dist/
 .env
 .DS_Store
 *.log
+
+# worktrees dos agentes executores (coordenador do Codex)
+.worktrees/

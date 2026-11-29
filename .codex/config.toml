@@ -1,0 +1,13 @@
+# Configuração do Codex só para este projeto (precisa do projeto marcado como confiável:
+# `codex --trust` uma vez, na pasta do repositório).
+#
+# Coordenador: na sessão principal do Codex, digite `$coordenador` (skill em .agents/skills/coordenador).
+# Ele cria subagentes com o papel "executor" abaixo, um por tarefa do TASKS.md.
+
+[agents]
+# No máximo 3 agentes ao mesmo tempo por pessoa (regra do CLAUDE.md).
+max_threads = 3
+
+[agents.executor]
+description = "Executa UMA tarefa do TASKS.md do Hordas Online no próprio git worktree (.worktrees/<branch>), numa branch feat/..., editando só os arquivos combinados. Roda typecheck e faz commit; não faz push nem PR."
+config_file = "agents/executor.toml"
