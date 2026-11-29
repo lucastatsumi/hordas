@@ -7,6 +7,8 @@ import { reiCogumelo } from "./reiCogumelo";
 import { golemAncestral } from "./golemAncestral";
 import { lordeDemonio } from "./lordeDemonio";
 import { ZONA1 } from "./zona1";
+import { ZONA2 } from "./zona2";
+import { ESQUELETOS } from "./esqueletos";
 
 export const REMAKES: Record<string, Remake> = {
   dragao_anciao: dragaoAnciao,
@@ -14,6 +16,8 @@ export const REMAKES: Record<string, Remake> = {
   golem_ancestral: golemAncestral,
   lorde_demonio: lordeDemonio,
   ...ZONA1,
+  ...ZONA2,
+  ...ESQUELETOS,
 };
 
 export function remakeEnemy(

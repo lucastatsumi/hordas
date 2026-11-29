@@ -7,7 +7,7 @@ const WHITE = 0xfbf6ee;
 const PUPIL = 0x2a1a12;
 
 // olho cartoon: esclera branca, pupila escura e brilho
-function eye(add: AddPart, bind: Record<string, number> | string[], at: P, r: number, look: THREE.Vector3, o: { iris?: number; lid?: number } = {}) {
+export function eye(add: AddPart, bind: Record<string, number> | string[], at: P, r: number, look: THREE.Vector3, o: { iris?: number; lid?: number } = {}) {
   const c = new THREE.Vector3(...at);
   const yaw = Math.atan2(look.x, look.z);
   add(blob(at, [r, r * 1.1, r * 0.75], () => WHITE, { w: 10, h: 8, rot: [0, yaw, 0], noise: 0 }), bind);

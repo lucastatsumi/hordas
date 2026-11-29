@@ -56,6 +56,8 @@ _(ex.: "@B: preciso que o snapshot tenha `kills` por jogador — @C")_
 
 ## Feito
 
+- [x] **Remake da zona 2 pela folha v3 (goblin, aranha, cogumelo, cobra, esqueleto, slime grande, fantasma)** — @Fuzy (master) / Claude — commit direto na main
+  - **C (cliente), só visual:** `client/src/render/remake/zona2.ts` e `remake/esqueletos.ts` (corpo de ossos comum para o rig KayKit, reaproveitado pelos esqueletos da zona 3) com as malhas novas no mesmo esqueleto/animações de cada GLB; os enfeites antigos da zona 2 saíram de `mobDetails.ts`. Tamanho, piso e hitbox sem mudança. Imagens em `art/mobs-remake/<tipo>-*.png`.
 - [x] **Remake da zona 1 pela folha v3 (slime, gosma, cogumelinho, rato, vespa)** — @Fuzy (master) / Claude — commit direto na main
   - **C (cliente), só visual:** `client/src/render/remake/zona1.ts` com as cinco malhas novas no mesmo esqueleto/animações de cada GLB (registradas em `remake/index.ts`); os enfeites antigos da zona 1 saíram de `mobDetails.ts`. Tamanho, piso e hitbox sem mudança. Imagens em `art/mobs-remake/<tipo>-*.png`.
 - [x] **Remake dos chefes pela folha v3 (Rei Cogumelo, Golem Ancestral, Lorde Demônio, Dragão Ancião v3)** — @Fuzy (master) / Claude — commit direto na main
