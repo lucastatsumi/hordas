@@ -12,10 +12,11 @@ import {
   hasScenery,
 } from "./scenery";
 import { WORLD } from "../../../shared/src/protocol";
-import { createTerrain, terrainHeight } from "../mapa/terreno";
+import { createTerrain, terrainHeight, terrainTrails } from "../mapa/terreno";
 import { criarAtmosfera } from "../mapa/luz";
 import { addVegetacao, registrarLocal } from "../mapa/vegetacao";
 import { criarAmbiente } from "../mapa/ambiente";
+import { addMapFeature } from "../hud/mapFeatures";
 
 // O servidor usa pixels (0..3000). No 3D, 1 unidade = 20 px.
 export const S = 1 / 20;
@@ -43,8 +44,8 @@ export function createStage(scene: THREE.Scene): Stage {
 
   const pad = 60;
   createTerrain(scene, pad); // chão com grama, trilhas e morros (client/src/mapa/terreno.ts)
-  // minimapa: as trilhas agora vêm do terreno — registre aqui com terrainTrails() (cada ponto: x / S, z / S).
-  // Ruínas, lagos e bosques continuam sendo criados em addProps (registre logo depois de cada scene.add).
+  // minimapa: as trilhas vêm do terreno; ruínas, lagos e bosques são registrados em addProps
+  terrainTrails().forEach((pts, trail) => pts.forEach((p) => addMapFeature({ kind: "trilha", trail, x: p.x / S, y: p.z / S })));
 
   const rand = rng(1337);
   addForest(scene, rand, pad);
@@ -145,6 +146,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
       ruin.add(pillar);
     }
     scene.add(ruin);
+    addMapFeature({ kind: "ruina", x: cx / S, y: cz / S, r: 6.5 / S }); // minimapa
   }
 
   // --- lagos ---
@@ -183,6 +185,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
       pond.add(lily);
     }
     scene.add(pond);
+    addMapFeature({ kind: "lago", x: cx / S, y: cz / S, rx: r / S, ry: (r * water.scale.z) / S }); // minimapa
     animated.push((t) => (waterMat.color.setHSL(0.55, 0.6, 0.52 + Math.sin(t * 1.5) * 0.02)));
   }
 
@@ -255,6 +258,7 @@ function addProps(scene: THREE.Scene, rand: () => number) {
   // --- árvores soltas na arena (em grupinhos) ---
   const treePositions: [number, number, number][] = [];
   for (const [cx, cz] of scatter(rand, 14, 16, taken)) {
+    addMapFeature({ kind: "bosque", x: cx / S, y: cz / S, r: 4.5 / S }); // minimapa
     const n = 2 + Math.floor(rand() * 4);
     for (let i = 0; i < n; i++) treePositions.push([cx + (rand() - 0.5) * 7, cz + (rand() - 0.5) * 7, 0.6 + rand() * 0.6]);
   }

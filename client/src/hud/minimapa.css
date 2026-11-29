@@ -1,0 +1,218 @@
+/* Dono: C — Fuzy (HUD / mapa) — minimapa no canto + mapa grande (M) */
+#hud {
+  --mm-size: 184px;
+}
+
+/* nível e lista de jogadores ficam à esquerda do minimapa */
+#hud .lvl,
+#hud .players {
+  right: calc(var(--mm-size) + 30px);
+}
+
+.mm {
+  position: absolute;
+  top: 20px;
+  right: 14px;
+  width: var(--mm-size);
+  height: var(--mm-size);
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(20, 16, 44, 0.78);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+.mm-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mm-zoom {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mm-zoom button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(20, 16, 44, 0.85);
+  color: #fff;
+  font-family: inherit;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mm-zoom button:hover {
+  background: rgba(60, 50, 120, 0.95);
+}
+.mm-key {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  opacity: 0.85;
+}
+
+/* ---------- mapa grande ---------- */
+.mapa {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 6, 20, 0.55);
+  pointer-events: auto;
+  z-index: 20;
+}
+.mapa.open {
+  display: flex;
+  animation: mapa-in 0.18s ease-out;
+}
+@keyframes mapa-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.mapa-box {
+  background: rgba(20, 16, 44, 0.86);
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-radius: 14px;
+  padding: 10px 12px 12px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  box-sizing: border-box;
+}
+.mapa-head {
+  font-size: 18px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mapa-head .key {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.mapa-close {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.mapa-body {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.mapa-canvas {
+  display: block;
+  width: min(78vh, calc(100vw - 300px));
+  aspect-ratio: 1;
+  border-radius: 10px;
+  border: 2px solid rgba(0, 0, 0, 0.5);
+}
+.mapa-legenda {
+  width: 230px;
+  font-size: 13px;
+  max-height: min(78vh, calc(100vw - 300px));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.mapa-legenda-title {
+  font-size: 14px;
+  opacity: 0.8;
+  margin-bottom: 4px;
+}
+.mapa-leg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  font-family: system-ui, sans-serif;
+  text-shadow: none;
+  font-size: 12.5px;
+}
+.mapa-leg canvas {
+  width: 28px;
+  height: 20px;
+  flex: none;
+}
+
+/* celular / tela pequena: minimapa menor, mapa grande com a legenda embaixo */
+@media (max-width: 900px), (pointer: coarse) {
+  #hud {
+    --mm-size: 118px;
+  }
+  .mm-zoom button {
+    width: 22px;
+    height: 22px;
+    font-size: 15px;
+  }
+  .mm-key {
+    display: none;
+  }
+}
+/* tela estreita (celular em pé): nível e jogadores embaixo do minimapa, para não bater no relógio */
+@media (max-width: 600px) {
+  #hud .lvl {
+    right: 14px;
+    top: calc(var(--mm-size) + 26px);
+    font-size: 20px;
+  }
+  #hud .players {
+    right: 14px;
+    top: calc(var(--mm-size) + 52px);
+  }
+}
+/* celular deitado (tela baixa): mapa e legenda lado a lado, legenda estreita */
+@media (max-height: 600px) {
+  .mapa-box {
+    padding: 6px 10px 8px;
+  }
+  .mapa-head {
+    margin-bottom: 4px;
+    font-size: 15px;
+  }
+  .mapa-canvas {
+    width: min(calc(100vh - 64px), calc(100vw - 230px));
+  }
+  .mapa-legenda {
+    width: 190px;
+    max-height: calc(100vh - 64px);
+  }
+}
+/* celular em pé: legenda embaixo do mapa */
+@media (max-width: 900px) and (orientation: portrait) {
+  .mapa-body {
+    flex-direction: column;
+    align-items: center;
+  }
+  .mapa-canvas {
+    width: min(calc(100vw - 52px), calc(100vh - 230px));
+  }
+  .mapa-legenda {
+    width: 100%;
+    max-height: 150px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    column-gap: 8px;
+  }
+  .mapa-legenda-title {
+    grid-column: 1 / -1;
+  }
+}
