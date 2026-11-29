@@ -1,0 +1,107 @@
+/* Janela do mercador (ui/shop.ts) */
+.shop {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 32px));
+  max-height: min(620px, calc(100vh - 120px));
+  padding: 14px 16px;
+  background: rgba(20, 16, 44, 0.94);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  color: #fff;
+  font-size: 17px;
+  pointer-events: auto;
+  z-index: 20;
+}
+.shop[hidden] {
+  display: none;
+}
+.shop button {
+  font-family: inherit;
+  font-size: 16px;
+  color: #fff;
+  background: #3a6df0;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.shop button:disabled {
+  background: #555;
+  cursor: not-allowed;
+}
+.shop-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 22px;
+}
+.shop-gold {
+  margin-left: auto;
+  color: #ffe066;
+  font-size: 18px;
+}
+.shop-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+.shop .shop-tabs button {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+.shop .shop-tabs button.on {
+  background: #3a6df0;
+}
+.shop-list {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.shop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border: 2px solid var(--c);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+}
+.shop-row .ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  font-size: 26px;
+}
+.shop-row .info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.shop-row .info b {
+  color: var(--c);
+}
+.shop-row small {
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  opacity: 0.85;
+  text-shadow: none;
+}
+.shop .shop-row button {
+  min-width: 150px;
+}
+.shop .shop-row button.sell {
+  background: #2e8b57;
+}
+.shop-empty {
+  padding: 20px;
+  text-align: center;
+  opacity: 0.7;
+}

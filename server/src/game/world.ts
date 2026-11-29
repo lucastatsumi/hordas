@@ -1,5 +1,5 @@
 // Dono: A — Herculano (rede)
-import { ULT_MAX, type Snapshot } from "../../../shared/src/protocol";
+import { ULT_MAX, type PlayerState, type Snapshot } from "../../../shared/src/protocol";
 import { orbPositions } from "./spells";
 import { buildRoom, mobsLeft } from "./phases";
 import type { Player, World } from "./types";
@@ -24,6 +24,7 @@ export function createWorld(): World {
     phase: 1,
     bossReleased: false,
     nextRoomAt: 0,
+    shop: [],
     spawnTimer: 1,
     nextBossAt: FIRST_BOSS_AT,
     bossCount: 0,
@@ -40,6 +41,18 @@ export function alivePlayers(world: World): Player[] {
 
 const r = (n: number) => Math.round(n);
 const r1 = (n: number) => Math.round(n * 10) / 10; // vida com 1 casa: menos bytes e menos "mudou" à toa na rede
+
+// o que o cliente precisa para desenhar o herói: itens das mãos e se tem algo na cabeça e no peito
+function heldItems(p: Player) {
+  const held: PlayerState["held"] = {};
+  for (const slot of ["arma", "secundaria"] as const) {
+    const it = p.equipment[slot];
+    if (it?.model) held[slot] = { model: it.model, rarity: it.rarity };
+  }
+  if (p.equipment.cabeca) held.cabeca = true;
+  if (p.equipment.peito) held.peito = true;
+  return held;
+}
 
 // Converte o mundo interno no formato enviado pela rede (só o que o cliente precisa)
 export function toSnapshot(world: World): Snapshot {
@@ -69,6 +82,7 @@ export function toSnapshot(world: World): Snapshot {
       equipment: p.equipment,
       bag: p.bag,
       gold: p.gold,
+      held: heldItems(p),
       ult: Math.min(ULT_MAX, Math.floor(p.ult)),
       ultActive: p.ultT > 0,
       dashReady: p.dashCd <= 0 ? 1 : 1 - p.dashCd / p.dashCdMax,

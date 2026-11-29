@@ -158,6 +158,7 @@ export interface World {
   phase: number; // fase da partida (sobe a cada chefe derrotado; ver phases.ts)
   bossReleased: boolean; // o chefe da sala já apareceu
   nextRoomAt: number; // quando trocar de sala (0 = não está trocando)
+  shop: ItemState[]; // à venda no mercador (shop.ts)
   spawnTimer: number;
   nextBossAt: number;
   bossCount: number;

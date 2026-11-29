@@ -6,6 +6,7 @@ import {
   HERO_KITS,
   heroClass,
   canEquip,
+  sellPrice,
   ROOMS,
   roomIndex,
   EQUIP_SLOTS,
@@ -32,7 +33,8 @@ import { itemIcon } from "../render/icons";
 export type InventoryAction =
   | { kind: "equip"; itemId: number; slot?: EquipSlot }
   | { kind: "unequip"; slot: EquipSlot }
-  | { kind: "discard"; itemId: number };
+  | { kind: "discard"; itemId: number }
+  | { kind: "sell"; itemId: number };
 
 // slot do corpo onde um item da mochila entraria (para comparar)
 function targetSlot(me: PlayerState, item: ItemState): EquipSlot {
@@ -45,12 +47,12 @@ function targetSlot(me: PlayerState, item: ItemState): EquipSlot {
 const slotOf = (it: ItemState) => SLOT_INFO[it.slot === "anel" ? "anel1" : it.slot];
 
 // imagem 3D do item (se tiver modelo) ou o emoji do lugar
-function iconHtml(it: ItemState) {
+export function iconHtml(it: ItemState) {
   const url = itemIcon(it.model);
   return url ? `<img class="ico-img" src="${url}" alt="">` : slotOf(it).icon;
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 export class Hud {
   private el: HTMLDivElement;
@@ -60,6 +62,7 @@ export class Hud {
   private invOpen = false;
   // item selecionado no inventário: um slot do corpo ou um item da mochila
   private selected: { slot: EquipSlot } | { itemId: number } | null = null;
+  private confirmSell: number | null = null; // item valioso esperando o segundo clique para vender
   private me: PlayerState | null = null;
 
   constructor(
@@ -118,7 +121,7 @@ export class Hud {
       <div class="prompt"></div>
       <div class="toast"></div>
       <div class="vignette"></div>
-      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · F abrir baú · I inventário · V câmera · rodinha apertada + arrastar = girar</div>
+      <div class="hint">WASD andar · mouse mira · Q / clique esquerdo e E / clique direito = habilidades · ESPAÇO pular · SHIFT dash · R super · C status · F abrir baú / mercador · I inventário · V câmera · rodinha apertada + arrastar = girar</div>
     `;
     parent.appendChild(this.el);
     setTimeout(() => this.q(".hint")?.remove(), 10000);
@@ -166,6 +169,7 @@ export class Hud {
     this.invOpen = open;
     if (open && document.pointerLockElement) document.exitPointerLock(); // solta o mouse para clicar nos itens
     this.selected = null;
+    this.confirmSell = null;
     this.q(".inv").classList.toggle("open", open);
     this.q(".inv-toggle").classList.toggle("on", open);
     if (open && this.me) this.renderInventory(this.me);
@@ -178,6 +182,7 @@ export class Hud {
       (("slot" in sel && "slot" in cur && sel.slot === cur.slot) ||
         ("itemId" in sel && "itemId" in cur && sel.itemId === cur.itemId));
     this.selected = same ? null : sel;
+    this.confirmSell = null;
     if (this.me) this.renderInventory(this.me);
   }
 
@@ -187,6 +192,17 @@ export class Hud {
     if (action === "unequip" && "slot" in sel) this.onInventory({ kind: "unequip", slot: sel.slot });
     if (action === "equip" && "itemId" in sel) this.onInventory({ kind: "equip", itemId: sel.itemId });
     if (action === "discard" && "itemId" in sel) this.onInventory({ kind: "discard", itemId: sel.itemId });
+    if (action === "sell" && "itemId" in sel) {
+      // épico e lendário pedem um segundo clique, para não vender sem querer
+      const rarity = this.me?.bag.find((it) => it.id === sel.itemId)?.rarity;
+      if ((rarity === "epico" || rarity === "lendario") && this.confirmSell !== sel.itemId) {
+        this.confirmSell = sel.itemId;
+        if (this.me) this.renderInventory(this.me);
+        return;
+      }
+      this.onInventory({ kind: "sell", itemId: sel.itemId });
+    }
+    this.confirmSell = null;
     this.selected = null;
   }
 
@@ -241,7 +257,7 @@ export class Hud {
       const it = me.bag.find((b) => b.id === cur.itemId);
       if (it) {
         const current = me.equipment[targetSlot(me, it)];
-        detail = `${this.itemCard(it)}${this.compare(it, current)}<div class="inv-actions"><button type="button" data-action="equip"${canEquip(me.hero, it) ? "" : " disabled"}>${!canEquip(me.hero, it) ? "🔒 Bloqueado" : current ? "Trocar" : "Equipar"}</button><button type="button" class="danger" data-action="discard">Descartar</button></div>`;
+        detail = `${this.itemCard(it)}${this.compare(it, current)}<div class="inv-actions"><button type="button" data-action="equip"${canEquip(me.hero, it) ? "" : " disabled"}>${!canEquip(me.hero, it) ? "🔒 Bloqueado" : current ? "Trocar" : "Equipar"}</button><button type="button" class="sell" data-action="sell">${this.confirmSell === it.id ? "Confirmar?" : `Vender 🪙 ${sellPrice(it)}`}</button><button type="button" class="danger" data-action="discard">Descartar</button></div>`;
       } else {
         this.selected = null;
       }

@@ -110,6 +110,9 @@ io.on("connection", (socket) => {
   socket.on("equip", (itemId, slot) => room.equip(socket.id, itemId, slot));
   socket.on("unequip", (slot) => room.unequip(socket.id, slot));
   socket.on("discard", (itemId) => room.discard(socket.id, itemId));
+  socket.on("shop", (ack) => room.shop(socket.id, ack));
+  socket.on("buy", (itemId, ack) => room.buy(socket.id, itemId, ack));
+  socket.on("sell", (itemId) => room.sell(socket.id, itemId));
   // medidor de ping: responde na hora (o cliente mede o tempo de ida e volta)
   socket.on("latency", (_clientTime, ack) => {
     if (typeof ack === "function") ack(Date.now());

@@ -6,6 +6,7 @@ import { ROOMS, roomIndex } from "../../../shared/src/protocol";
 import { createCamps, spawnPhaseBoss } from "./enemies";
 import { createChests } from "./chests";
 import { spawnPosition } from "./players";
+import { makeStock } from "./shop";
 import type { World } from "./types";
 
 // quanto cada fase soma em relação à fase 1 (0.3 = +30% por fase)
@@ -47,6 +48,7 @@ export function buildRoom(world: World) {
   world.nextRoomAt = 0;
   const taken = createCamps(world);
   createChests(world, taken);
+  world.shop = makeStock(world); // mercadoria nova a cada sala
 }
 
 function enterNextRoom(world: World) {

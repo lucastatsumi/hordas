@@ -5,7 +5,8 @@ import { heroClass, type AbilityKey, type HeroClass, type HeroId } from "../../.
 import { findClip, instantiate } from "./assets";
 import { S } from "./stage";
 import type { Model, PlayerModel } from "./models";
-import { addEliteAura, blobShadow, createLabel, glowSprite } from "./models";
+import { addEliteAura, blobShadow, createLabel } from "./models";
+import { createHeldItems } from "./weapons";
 
 const M = "/models/";
 
@@ -282,73 +283,6 @@ export function createGltfEnemyModel(type: string, radiusPx: number, elite: bool
 
 const HERO_HEIGHT = 2.3;
 
-// ---------- espada em chamas (Cavaleiro) ----------
-// Lâmina avermelhada brilhando + labaredas que sobem da lâmina. As chamas vivem no espaço do herói (root),
-// nascem em pontos da lâmina e sobem em direção ao céu, então continuam subindo mesmo com a espada girando.
-const FLAME_COLORS = [0xff3d00, 0xff6d00, 0xffab00];
-function flamingSword(root: THREE.Object3D, model: THREE.Object3D, bladeName: string) {
-  const blade = model.getObjectByName(bladeName) as THREE.Mesh | undefined;
-  if (!blade?.isMesh) return null;
-  // material próprio (o original é compartilhado com o corpo do herói)
-  const mat = (blade.material as THREE.MeshStandardMaterial).clone();
-  mat.color.setHex(0xff4a2e);
-  mat.emissive.setHex(0xff2a00);
-  mat.emissiveIntensity = 0.9;
-  blade.material = mat;
-  blade.geometry.computeBoundingBox();
-  const box = blade.geometry.boundingBox!;
-  const local = new THREE.Vector3();
-  const flames = Array.from({ length: 22 }, (_, i) => {
-    const s = glowSprite(FLAME_COLORS[i % 3], 0.3);
-    s.visible = false;
-    root.add(s);
-    return { s, life: 0, max: 1, size: 0.3, vx: 0, vz: 0 };
-  });
-  const core = glowSprite(0xff5722, 1.7); // brilho em volta da lâmina
-  root.add(core);
-  let spawn = 0;
-  let t = 0;
-  // ponto da lâmina (k: 0 = cabo, 1 = ponta) no espaço do herói
-  const bladePoint = (k: number, out: THREE.Vector3) => {
-    out.set(0, box.min.y + (box.max.y - box.min.y) * (0.3 + 0.7 * k), 0);
-    blade.localToWorld(out);
-    return root.worldToLocal(out);
-  };
-  return {
-    update(dt: number, visible: boolean) {
-      t += dt;
-      core.visible = visible;
-      if (visible) {
-        bladePoint(0.6, core.position);
-        core.scale.setScalar(1.6 + Math.sin(t * 17) * 0.12 + Math.sin(t * 7) * 0.1);
-      }
-      spawn -= dt;
-      for (const f of flames) {
-        if (f.life > 0) {
-          f.life -= dt;
-          const p = f.life / f.max; // 1 -> 0
-          f.s.position.x += f.vx * dt;
-          f.s.position.z += f.vz * dt;
-          f.s.position.y += (1.1 + (1 - p) * 0.6) * dt;
-          f.s.scale.setScalar(f.size * (0.4 + p * 0.8));
-          f.s.visible = f.life > 0;
-        } else if (visible && spawn <= 0) {
-          spawn = 0.022;
-          f.max = f.life = 0.35 + Math.random() * 0.3;
-          f.size = 0.4 + Math.random() * 0.35;
-          f.vx = (Math.random() - 0.5) * 0.4;
-          f.vz = (Math.random() - 0.5) * 0.4;
-          bladePoint(Math.random(), f.s.position);
-          f.s.visible = true;
-        }
-      }
-    },
-    dispose() {
-      mat.dispose();
-    },
-  };
-}
-
 export function createGltfPlayerModel(hero: HeroId, color: number, name: string, isMe: boolean): PlayerModel | null {
   const info = HERO_MODELS[hero] ?? HERO_MODELS.cavaleiro;
   const cls = heroClass(hero);
@@ -380,13 +314,14 @@ export function createGltfPlayerModel(hero: HeroId, color: number, name: string,
   let alive = true;
   let moving = false;
   root.updateMatrixWorld(true);
-  const fire = hero === "cavaleiro" ? flamingSword(root, inst.root, "1H_Sword") : null;
+  const held = createHeldItems(root, inst.root, inst.materials); // aparência pelo equipamento (weapons.ts)
 
   return {
     root,
     color,
     flash: f.flash,
     setHp: label.setHp,
+    setHeld: held.set,
     setAlive(a) {
       if (a === alive) return;
       alive = a;
@@ -397,18 +332,15 @@ export function createGltfPlayerModel(hero: HeroId, color: number, name: string,
       const c = ATTACK_CLIPS[cls][key];
       anim.attack(c.names, c.speed, !c.full && moving);
     },
-    animate(_t, dt, speed) {
+    animate(t, dt, speed) {
       f.tick(dt);
       moving = speed > 0.5;
       if (alive) anim.play(moving ? "run" : "idle");
       anim.update(dt);
-      if (fire) {
-        root.updateMatrixWorld(true);
-        fire.update(dt, alive);
-      }
+      held.update(t, dt, alive);
     },
     dispose() {
-      fire?.dispose();
+      held.dispose();
       for (const m of inst.materials) m.dispose();
       ring.geometry.dispose();
       (ring.material as THREE.Material).dispose();

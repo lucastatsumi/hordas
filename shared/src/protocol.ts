@@ -150,8 +150,17 @@ export const BAG_SIZE = 60;
 export const ROOMS = ["Floresta", "Deserto", "Neve", "Terras Sombrias"] as const;
 export const roomIndex = (phase: number) => (phase - 1) % ROOMS.length;
 
+// mercador (NPC) no acampamento central, na frente de uma banca. Posição em px
+export const MERCHANT = { x: 1631, y: 1581 };
+export const MERCHANT_RANGE = 110;
+const SELL_PRICE: Record<Rarity, number> = { comum: 10, incomum: 25, raro: 60, epico: 150, lendario: 400 };
+export const sellPrice = (item: { rarity: Rarity }) => SELL_PRICE[item.rarity];
+export const buyPrice = (item: { rarity: Rarity }) => SELL_PRICE[item.rarity] * 4;
+
 // item com classe só pode ser equipado por ela; sem classe, serve para todos
 export const canEquip = (hero: HeroId, item: { cls?: HeroClass }) => !item.cls || item.cls === heroClass(hero);
+
+export type HandSlot = "arma" | "secundaria";
 
 export interface ItemState {
   id: number;
@@ -181,6 +190,9 @@ export interface PlayerState {
   equipment: Partial<Record<EquipSlot, ItemState>>; // o que está equipado
   bag: ItemState[]; // mochila (até BAG_SIZE)
   gold: number; // ouro (moeda do mercado)
+  // o que aparece no corpo (vai para todos os jogadores; `equipment` só vai para o dono).
+  // Mãos: modelo e raridade. cabeca/peito: tem algo equipado? (sem nada, o herói parece um mendigo)
+  held: Partial<Record<HandSlot, { model: string; rarity: Rarity }>> & { cabeca?: boolean; peito?: boolean };
   ult: number; // carga da super magia (0..ULT_MAX)
   ultActive: boolean;
   dashReady: number; // 0..1 (1 = pronto)
@@ -256,7 +268,8 @@ export interface DropState {
 
 // efeitos de um tick só (explosão, raio caindo, etc.)
 export interface FxEvent {
-  kind: "explosao" | "raio" | "nova" | "meteoro" | "aviso" | "impacto" | "dash" | "ult" | "golpe" | "giro" | "investida" | "rolamento" | "lancar" | "linha" | "bau";
+  kind: "explosao" | "raio" | "nova" | "meteoro" | "aviso" | "impacto" | "dash" | "ult" | "golpe" | "giro" | "investida" | "rolamento" | "lancar" | "linha" | "bau" | "ouro";
+  amount?: number; // "ouro": quanto o jogador `owner` ganhou
   x: number;
   y: number;
   radius?: number;
@@ -300,6 +313,10 @@ export interface ClientToServer {
   equip: (itemId: number, slot?: EquipSlot) => void; // da mochila para o corpo (troca se ocupado)
   unequip: (slot: EquipSlot) => void; // do corpo para a mochila
   discard: (itemId: number) => void; // joga fora um item da mochila
+  // mercador: o ack devolve o que está à venda
+  shop: (ack: (stock: ItemState[]) => void) => void;
+  buy: (itemId: number, ack: (stock: ItemState[]) => void) => void;
+  sell: (itemId: number) => void; // vende um item da mochila
   // medidor de ping (só diagnóstico): o servidor chama `ack` na hora e o cliente mede o tempo de ida e volta.
   // O nome não é "ping" porque ping/pong são do próprio Engine.io.
   // O ack devolve o relógio do servidor (Date.now()) para o cliente medir a idade dos snapshots.

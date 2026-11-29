@@ -2,7 +2,7 @@
 // Modelos: primeiro tenta o .glb animado (gltfModels.ts); se não tiver, usa os modelos low-poly feitos em código abaixo.
 // Para um inimigo novo do Amigo B: adicione o arquivo em ENEMY_MODELS (gltfModels.ts).
 import * as THREE from "three";
-import type { AbilityKey, HeroId } from "../../../shared/src/protocol";
+import type { AbilityKey, HeroId, PlayerState } from "../../../shared/src/protocol";
 import { instantiateStatic } from "./assets";
 import { itemModelPath } from "./icons";
 import { S } from "./stage";
@@ -25,6 +25,7 @@ export interface PlayerModel extends Model {
   setHp(ratio: number): void;
   setAlive(alive: boolean): void;
   attack?(key: AbilityKey): void; // toca a animação de ataque (básico, Q ou E)
+  setHeld?(held: PlayerState["held"]): void; // arma e mão secundária equipadas
 }
 
 // ---------- geometrias e materiais compartilhados ----------

@@ -2,7 +2,7 @@
 import { MAX_SPELL_LEVEL, RARITY_INFO, SPELL_INFO, formatBonuses, type Rarity, type SpellId } from "../../../shared/src/protocol";
 import { alivePlayers } from "./world";
 import { pickupItem, rollItem } from "./items";
-import { spawnEnemy, zoneAt } from "./enemies";
+import { spawnEnemy } from "./enemies";
 import { addUltCharge } from "./players";
 import { completePhase, phaseMultipliers } from "./phases";
 import type { Enemy, Player, World } from "./types";
@@ -16,20 +16,20 @@ const POTION_DROP_CHANCE = 0.03;
 const POTION_HEAL = 30;
 const MAX_DROPS = 80;
 
-// ouro por monstro: depende da zona onde ele morre (quanto mais longe do centro, mais vale)
-const GOLD_BY_ZONE = [1, 1, 2, 4];
-const GOLD_ELITE_MULT = 8;
-const GOLD_BOSS = 150;
+// ouro por monstro: cada tipo vale o seu `xpValue` (ENEMY_TYPES em enemies.ts), então os mais fortes pagam mais.
+// Elite já vem com xpValue x4; os multiplicadores abaixo são por cima disso
+const GOLD_ELITE_MULT = 2;
+const GOLD_BOSS_MULT = 3;
 const GOLD_RANGE = 700; // px: só ganha quem está perto da luta (parado no acampamento não ganha)
 
 // cada jogador vivo e perto recebe o valor inteiro (é coop: não precisa disputar)
 function rewardGold(world: World, e: Enemy) {
-  const base = GOLD_BY_ZONE[zoneAt(e.x, e.y)];
-  const normal = e.boss ? GOLD_BOSS : e.elite ? base * GOLD_ELITE_MULT : base;
-  const amount = Math.round(normal * phaseMultipliers(world.phase).gold);
+  const mult = e.boss ? GOLD_BOSS_MULT : e.elite ? GOLD_ELITE_MULT : 1;
+  const amount = Math.round(e.xpValue * mult * phaseMultipliers(world.phase).gold);
   for (const p of alivePlayers(world)) {
     if (Math.hypot(p.x - e.x, p.y - e.y) > GOLD_RANGE) continue;
     p.gold += amount;
+    world.fx.push({ kind: "ouro", x: Math.round(e.x), y: Math.round(e.y), owner: p.id, amount });
     if (e.boss) world.notices.push({ playerId: p.id, text: `🪙 +${amount} de ouro pelo chefe!` });
   }
 }

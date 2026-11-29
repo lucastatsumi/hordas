@@ -551,6 +551,14 @@
 .inv-detail {
   margin-top: 12px;
   min-height: 40px;
+  /* fica sempre visível no rodapé do inventário: os botões não somem com a mochila grande */
+  position: sticky;
+  bottom: -10px;
+  padding: 6px 0 10px;
+  background: rgb(20, 16, 44);
+}
+.inv-actions button.sell {
+  background: #2e8b57;
 }
 .cmp {
   display: flex;

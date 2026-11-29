@@ -14,7 +14,11 @@ import {
   type ProjectileState,
   type Snapshot,
   roomIndex,
+  MERCHANT,
+  MERCHANT_RANGE,
+  WORLD,
 } from "../../shared/src/protocol";
+import { Shop } from "./ui/shop";
 import { connect, getPlayerName, onSnapshot, trackLatency, type LatencyMeter } from "./net";
 import { INTERP_DELAY_MS, Interp, Predictor } from "./interp";
 import { Keyboard } from "./input";
@@ -147,10 +151,12 @@ export class Game {
       (a) => {
         if (a.kind === "equip") this.socket.emit("equip", a.itemId, a.slot);
         else if (a.kind === "unequip") this.socket.emit("unequip", a.slot);
+        else if (a.kind === "sell") this.socket.emit("sell", a.itemId);
         else this.socket.emit("discard", a.itemId);
       },
     );
     this.minimap = new Minimap(container, (id) => (id === this.myId ? ME_COLOR : allyColor(id)));
+    this.setupMerchant(container);
     // medidor de ping (net.ts mede, hud/ping.ts mostra embaixo do minimapa)
     this.latency = trackLatency(this.socket);
     this.ping = new PingDisplay(container, this.latency);
@@ -194,6 +200,7 @@ export class Game {
       const tr = this.players.get(p.id)!;
       tr.model.setHp(p.hp / p.maxHp);
       tr.model.setAlive(p.alive);
+      tr.model.setHeld?.(p.held);
       tr.target.y = p.z * S; // altura do pulo
     }
 
@@ -276,6 +283,9 @@ export class Game {
         }
       }
       switch (fx.kind) {
+        case "ouro":
+          if (fx.owner === this.myId) this.effects.goldNumber(pos, fx.amount ?? 0); // só vejo o meu
+          break;
         case "golpe":
           this.effects.slash(pos, fx.angle ?? 0, radius * 1.15);
           break;
@@ -483,8 +493,45 @@ export class Game {
     const meState = this.snapshot?.players.find((p) => p.id === this.myId);
     const nearChest =
       meState?.alive && (this.snapshot?.chests ?? []).some((c) => !c.open && Math.hypot(c.x - meState.x, c.y - meState.y) < 75);
-    this.hud.prompt(nearChest ? "F · abrir baú" : null);
+    const nearShop = this.nearMerchant();
+    if (this.shop.open && !nearShop) this.shop.hide(); // andou para longe ou caiu
+    this.shop.update(meState ?? null);
+    this.merchant.animate(t, dt, 0);
+    this.hud.prompt(nearShop && !this.shop.open ? "F · falar com o Mercador" : nearChest ? "F · abrir baú" : null);
     this.pos.render();
+  }
+
+  // ---------- mercador ----------
+
+  private shop!: Shop;
+  private merchant!: PlayerModel;
+
+  private setupMerchant(container: HTMLElement) {
+    this.merchant = createPlayerModel(0xffd54f, "🪙 Mercador", false, "encapuzado");
+    this.merchant.root.position.set(MERCHANT.x * S, 0, MERCHANT.y * S);
+    // virado para a fogueira, no centro do acampamento
+    this.merchant.root.rotation.y = Math.atan2(WORLD.width / 2 - MERCHANT.x, WORLD.height / 2 - MERCHANT.y);
+    this.merchant.setHp(1);
+    this.merchant.setAlive(true);
+    this.scene.add(this.merchant.root);
+
+    this.shop = new Shop(container, {
+      buy: (id) => this.socket.emit("buy", id, (stock) => this.shop.setStock(stock)),
+      sell: (id) => this.socket.emit("sell", id),
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape") this.shop.hide();
+      if (e.code !== "KeyF" || e.repeat) return;
+      if (this.shop.open) return this.shop.hide();
+      if (!this.nearMerchant()) return;
+      this.shop.show();
+      this.socket.emit("shop", (stock) => this.shop.setStock(stock));
+    });
+  }
+
+  private nearMerchant() {
+    const me = this.snapshot?.players.find((p) => p.id === this.myId);
+    return !!me?.alive && Math.hypot(me.x - MERCHANT.x, me.y - MERCHANT.y) <= MERCHANT_RANGE;
   }
 
   private shake(amount: number) {
@@ -527,7 +574,7 @@ export class Game {
     window.addEventListener(
       "wheel",
       (e) => {
-        if ((e.target as HTMLElement)?.closest?.(".inv, .panel, .mm, .mapa")) return;
+        if ((e.target as HTMLElement)?.closest?.(".inv, .panel, .mm, .mapa, .shop")) return;
         const f = Math.exp(e.deltaY * ZOOM_SPEED);
         if (this.camMode === "costas") {
           this.backZoomTarget = Math.min(BACK_ZOOM_MAX, Math.max(BACK_ZOOM_MIN, this.backZoomTarget * f));

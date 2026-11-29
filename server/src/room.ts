@@ -11,6 +11,7 @@ import { updateProjectiles, updateSpells } from "./game/spells";
 import { updatePickups } from "./game/progression";
 import { updateChests } from "./game/chests";
 import { discardItem, equipItem, unequipItem } from "./game/items";
+import { buyItem, sellItem } from "./game/shop";
 import type { World } from "./game/types";
 import { ClientView, TickPayload } from "./sync";
 
@@ -114,6 +115,25 @@ export class Room {
     const p = this.world.players.get(id);
     if (!p || typeof itemId !== "number") return;
     discardItem(p, itemId);
+  }
+
+  // ---------- mercador ----------
+
+  shop(id: string, ack: unknown) {
+    if (this.world.players.has(id) && typeof ack === "function") ack(this.world.shop);
+  }
+
+  buy(id: string, itemId: unknown, ack: unknown) {
+    const p = this.world.players.get(id);
+    if (!p || typeof itemId !== "number") return;
+    this.world.notices.push({ playerId: id, text: buyItem(this.world, p, itemId) });
+    this.shop(id, ack);
+  }
+
+  sell(id: string, itemId: unknown) {
+    const p = this.world.players.get(id);
+    if (!p || typeof itemId !== "number") return;
+    this.world.notices.push({ playerId: id, text: sellItem(p, itemId) });
   }
 
   private tick() {

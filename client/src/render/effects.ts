@@ -5,7 +5,7 @@ import { marcarBrilho } from "../mapa/posProcesso";
 const box = new THREE.BoxGeometry(1, 1, 1);
 const ringGeo = new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2);
 const matCache = new Map<number, THREE.MeshStandardMaterial>();
-const numberTex = new Map<number, THREE.CanvasTexture>();
+const numberTex = new Map<string, THREE.CanvasTexture>();
 
 function matFor(color: number) {
   let m = matCache.get(color);
@@ -17,8 +17,8 @@ function matFor(color: number) {
   return m;
 }
 
-function textureForNumber(n: number) {
-  let t = numberTex.get(n);
+function textureForNumber(text: string, color = "#fff") {
+  let t = numberTex.get(text + color);
   if (!t) {
     const c = document.createElement("canvas");
     c.width = 128;
@@ -29,12 +29,12 @@ function textureForNumber(n: number) {
     g.textBaseline = "middle";
     g.lineWidth = 8;
     g.strokeStyle = "#000";
-    g.strokeText(String(n), 64, 34);
-    g.fillStyle = "#fff";
-    g.fillText(String(n), 64, 34);
+    g.strokeText(text, 64, 34, 120);
+    g.fillStyle = color;
+    g.fillText(text, 64, 34, 120);
     t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    numberTex.set(n, t);
+    numberTex.set(text + color, t);
   }
   return t;
 }
@@ -326,17 +326,27 @@ export class Effects {
   damageNumber(pos: THREE.Vector3, value: number) {
     if (this.fading.length > 80) return;
     const n = Math.max(1, Math.round(value));
-    const mat = new THREE.SpriteMaterial({ map: textureForNumber(n), transparent: true, depthTest: false });
+    this.floatText(pos, textureForNumber(String(n)), 1.4, 1.8, 0.7);
+  }
+
+  // ouro ganho no monstro: "+N" dourado, maior e um pouco mais demorado que o dano
+  goldNumber(pos: THREE.Vector3, amount: number) {
+    if (this.fading.length > 80) return;
+    this.floatText(pos, textureForNumber(`+${Math.round(amount)} 🪙`, "#ffd83d"), 2.2, 2.8, 1.2);
+  }
+
+  private floatText(pos: THREE.Vector3, map: THREE.Texture, width: number, height: number, life: number) {
+    const mat = new THREE.SpriteMaterial({ map, transparent: true, depthTest: false });
     const sprite = new THREE.Sprite(mat);
     sprite.renderOrder = 20;
-    sprite.scale.set(1.4, 0.7, 1);
-    sprite.position.set(pos.x + (Math.random() - 0.5) * 0.6, 1.8, pos.z);
+    sprite.scale.set(width, width / 2, 1);
+    sprite.position.set(pos.x + (Math.random() - 0.5) * 0.6, height, pos.z);
     this.scene.add(sprite);
     this.fading.push({
       obj: sprite,
       mat,
-      life: 0.7,
-      max: 0.7,
+      life,
+      max: life,
       step: (p, dt) => {
         sprite.position.y += dt * 2.5;
         mat.opacity = p < 0.5 ? 1 : 1 - (p - 0.5) * 2;
